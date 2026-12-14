@@ -272,6 +272,7 @@
     rotateUserAvatar,
     uploadUserAvatar,
   } from '@/api/users';
+  import { useUserStore } from '@/store/modules/user';
 
   defineOptions({ name: 'UsersProfilePage' });
 
@@ -353,6 +354,18 @@
     fileInput.value?.click();
   }
 
+  const userStore = useUserStore();
+
+  /**
+   * 顶栏头像读的是 admin_info 的 icon（60px 那张），上传/旋转会连 icon 一起换名，
+   * 旧文件已被删掉。这里把新 icon 写回 store，否则顶栏要等刷新页面才恢复。
+   */
+  function syncHeaderAvatar(payload: UserProfileResult) {
+    if (payload?.icon) {
+      userStore.setAvatar(avatarImageUrl(payload.icon));
+    }
+  }
+
   async function onFileChange(e: Event) {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
@@ -362,6 +375,7 @@
       profile.value = await uploadUserAvatar(userId.value, file);
       avatarOverride.value = null;
       avatarFailed.value = false;
+      syncHeaderAvatar(profile.value);
     } catch (err: any) {
       alertDialog('Upload failed', err?.message || '头像上传失败');
     } finally {
@@ -378,6 +392,7 @@
       profile.value = await rotateUserAvatar(userId.value, direction, target.fileName);
       avatarOverride.value = null;
       avatarFailed.value = false;
+      syncHeaderAvatar(profile.value);
     } catch (err: any) {
       alertDialog('Rotate failed', err?.message || '头像旋转失败');
     } finally {
