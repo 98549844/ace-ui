@@ -433,6 +433,7 @@
 
     .gallery-upload {
       display: block;
+
       /* 旧页 .well 的 margin: 0 0 20px */
       margin-bottom: 20px;
 
@@ -535,7 +536,7 @@
         right: 0;
         bottom: 0;
         padding: 6px 0;
-        background-color: rgba(0, 0, 0, 0.4);
+        background-color: rgb(0 0 0 / 40%);
         text-align: center;
         line-height: 1;
         opacity: 0;

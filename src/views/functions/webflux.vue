@@ -53,7 +53,7 @@
 </script>
 
 <style lang="less" scoped>
-  @import './functions.less';
+  @import url('./functions.less');
 
   .functions-page {
     .row {

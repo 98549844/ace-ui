@@ -101,6 +101,7 @@
     .fc-toolbar-title {
         color: #4e6ef2;
         font-weight: 700;
+
         /* Season 视图标题较长（December 2026 ~ February 2027），缩小字号避免折行 */
         font-size: 18px;
         white-space: nowrap;
@@ -142,9 +143,10 @@
             align-items: flex-end;
             justify-content: center;
             padding: 0 0 6px;
+
             /* 月标题比正文大一号，并用大红色 */
             font-size: 15px;
-            color: #ff0000;
+            color: #f00;
         }
 
         .fc-daygrid-day-number {
@@ -160,6 +162,7 @@
    Card / Button 主题变量，这里只保留 naive 主题变量表达不了的结构性间距和分隔线。 */
 .new-event-modal {
     --ne-textarea-w: 552px;
+
     min-width: 600px;
 
     .n-card-header {
@@ -335,6 +338,12 @@
 
 /* textarea：旧页 form-control，1px #ccc、4px 圆角、3 行高 */
 .ne-textarea {
+    /* 原版是原生 textarea(默认 resize: both)，四向都能拖；naive 只给 wrapper 单项 vertical。
+       改成让带边框的 .n-input 自己可拖（内部 textarea 高宽 100% 跟随，边框也跟着走）。 */
+    resize: both;
+    overflow: hidden;
+    min-width: 200px;
+
     .n-input__border {
         border: 1px solid #ccc !important;
         border-radius: 4px !important;
@@ -348,12 +357,6 @@
         padding: 5px 8px;
         font-size: 14px;
     }
-
-    /* 原版是原生 textarea(默认 resize: both)，四向都能拖；naive 只给 wrapper 单项 vertical。
-       改成让带边框的 .n-input 自己可拖（内部 textarea 高宽 100% 跟随，边框也跟着走）。 */
-    resize: both;
-    overflow: hidden;
-    min-width: 200px;
 
     .n-input-wrapper {
         resize: none !important;
@@ -372,6 +375,7 @@
 
 .event-detail-modal {
     --ne-textarea-w: 472px;
+
     min-width: 520px;
 }
 

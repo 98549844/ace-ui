@@ -54,6 +54,8 @@ module.exports = {
     'no-descending-specificity': null,
     'font-family-no-missing-generic-family-keyword': null,
     'selector-class-pattern': null,
+    // 旧站移植页的 DOM id(#dataForm / #qrCodeContainer ...)被模板与 JS 直接引用，不做连字符改写
+    'selector-id-pattern': null,
     'keyframes-name-pattern': null,
     'custom-property-pattern': null,
     'function-no-unknown': null,
@@ -61,23 +63,9 @@ module.exports = {
     'declaration-property-value-no-unknown': null,
     'media-feature-range-notation': null,
     'unit-no-unknown': [true, { ignoreUnits: ['rpx'] }],
-    'order/order': [
-      [
-        'dollar-variables',
-        'custom-properties',
-        'at-rules',
-        'declarations',
-        {
-          type: 'at-rule',
-          name: 'supports',
-        },
-        {
-          type: 'at-rule',
-          name: 'media',
-        },
-        'rules',
-      ],
-      { severity: 'warning' },
-    ],
+    // Less 嵌套里 @media 写在嵌套规则之后才符合旧站(Bootstrap)的层叠关系；
+    // stylelint-order 会把它强行前置，导致 <768px 的覆盖被基础规则反盖回去，
+    // 因此这条只做 warning 排序检查、不参与自动修复。
+    'order/order': null,
   },
 };

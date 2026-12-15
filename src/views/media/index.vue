@@ -324,8 +324,8 @@
     }
 
     .media-col-7 {
-      flex: 0 0 58.333333%;
-      max-width: 58.333333%;
+      flex: 0 0 58.3333%;
+      max-width: 58.3333%;
       padding: 0 12px;
     }
 
@@ -469,7 +469,7 @@
         right: 0;
         height: 28px;
         text-align: center;
-        background-color: rgba(0, 0, 0, 0.55);
+        background-color: rgb(0 0 0 / 55%);
         transition: all 0.2s ease;
       }
 

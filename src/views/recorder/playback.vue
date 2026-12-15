@@ -237,7 +237,7 @@
 </script>
 
 <style lang="less" scoped>
-  @import './recorder.less';
+  @import url('./recorder.less');
 
   /* 旧页 artDialog 的删除确认；不用 Naive Modal，避免关闭动画卡住后残留全屏遮罩 */
   .ace-confirm-mask {

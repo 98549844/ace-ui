@@ -153,7 +153,7 @@
     background-color: #fff;
     border: 1px solid #ccc;
     box-sizing: border-box;
-    box-shadow: 1px 1px 1px rgba(0, 0, 0, 0.15);
+    box-shadow: 1px 1px 1px rgb(0 0 0 / 15%);
   }
 
   /* 旧站 .ace-thumbnails > li：1px #CCC + 3px 内边距，悬停浮出半透明工具条 */
@@ -184,7 +184,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      background-color: rgba(0, 0, 0, 0.55);
+      background-color: rgb(0 0 0 / 55%);
       transition: all 0.2s ease;
 
       a {

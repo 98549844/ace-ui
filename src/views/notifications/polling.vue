@@ -61,5 +61,5 @@
 </script>
 
 <style lang="less" scoped>
-  @import './notifications.less';
+  @import url('./notifications.less');
 </style>

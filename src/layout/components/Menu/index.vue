@@ -3,9 +3,15 @@
     <div class="ace-shortcuts-large">
       <button type="button" class="ace-shortcut success"><i class="ace-fa">&#xf012;</i></button>
       <button type="button" class="ace-shortcut info"><i class="ace-fa">&#xf040;</i></button>
-      <button type="button" class="ace-shortcut warning" @click="openRecorderDialog">
-        <i class="ace-fa">&#xf008;</i>
-      </button>
+      <!-- 旧站用 artDialog 在 mouseover 时提示"录影器"(common-script.html:303-313)，这里换成 naive 的 tooltip -->
+      <n-tooltip placement="right" :delay="200">
+        <template #trigger>
+          <button type="button" class="ace-shortcut warning" @click="openRecorderDialog">
+            <i class="ace-fa">&#xf008;</i>
+          </button>
+        </template>
+        录影器
+      </n-tooltip>
       <button type="button" class="ace-shortcut danger"><i class="ace-fa">&#xf085;</i></button>
     </div>
     <div class="ace-shortcuts-mini">
@@ -302,6 +308,7 @@
   /* 复刻旧站 pb-pages/sidebar-shortcuts.html：品牌下方四个方形快捷按钮 */
   .ace-sidebar-shortcuts {
     min-height: 40px;
+
     /* 跟随侧栏/菜单底色，深色主题下即深蓝 */
     background-color: inherit;
     text-align: center;

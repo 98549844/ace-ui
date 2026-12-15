@@ -922,7 +922,7 @@
       width: 1px;
       height: 1px;
       overflow: hidden;
-      clip: rect(0, 0, 0, 0);
+      clip-path: inset(50%);
     }
 
     /* 显示名铅笔 */
@@ -1042,7 +1042,7 @@
         height: 20px;
         border-radius: 100%;
         background: #fff;
-        box-shadow: 0 1px 1px 1px rgba(0, 0, 0, 0.3);
+        box-shadow: 0 1px 1px 1px rgb(0 0 0 / 30%);
         color: #468fcc;
         font-size: 11px;
         line-height: 20px;
@@ -1162,7 +1162,7 @@
           border: 1px solid #d4dfe3;
           background: #fafafa;
           font-size: 13px;
-          line-height: 1.42857;
+          line-height: 1.4286;
           color: #2283c5;
           text-decoration: none;
         }
@@ -1301,7 +1301,7 @@
       flex: 1 1 auto;
       padding: 6px 4px 6px 12px;
       color: #393939;
-      word-break: break-word;
+      overflow-wrap: break-word;
 
       .ace-fa.pin {
         margin-right: 4px;
@@ -1421,7 +1421,7 @@
       border: 1px solid #ccc;
       border-radius: 4px;
       background: #fff;
-      box-shadow: 0 5px 10px rgba(0, 0, 0, 0.2);
+      box-shadow: 0 5px 10px rgb(0 0 0 / 20%);
     }
   }
 </style>
@@ -1464,7 +1464,7 @@
     border: 1px solid #aaa;
     background: #fff;
     list-style: none;
-    box-shadow: 0 4px 5px rgba(0, 0, 0, 0.15);
+    box-shadow: 0 4px 5px rgb(0 0 0 / 15%);
     font-size: 13px;
 
     li {

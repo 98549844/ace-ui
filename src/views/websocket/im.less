@@ -10,7 +10,7 @@
 
 .im-page {
     --im-bg: #f4f6f9;
-    --im-panel: #ffffff;
+    --im-panel: #fff;
     --im-side-bg: #fbfcfd;
     --im-surface: #f1f3f7;
     --im-border: #e3e7ee;
@@ -22,7 +22,10 @@
     --im-online: #22c55e;
     --im-offline: #c2c8d2;
     --im-danger: #e5484d;
-    --im-shadow: 0 1px 2px rgba(16, 24, 40, .05), 0 8px 24px rgba(16, 24, 40, .05);
+    --im-shadow: 0 1px 2px rgb(16 24 40 / 5%), 0 8px 24px rgb(16 24 40 / 5%);
+
+    font-family: 'Open Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
+    font-size: 13px;
 }
 
 .im-app {
@@ -356,7 +359,7 @@
     font-size: 13px;
     line-height: 18px;
     outline: none;
-    box-shadow: 0 0 0 2px rgba(78, 110, 242, .12);
+    box-shadow: 0 0 0 2px rgb(78 110 242 / 12%);
 }
 
 /* 聊天区头部里的那个输入框 (大一点) */
@@ -535,8 +538,7 @@
 .im-messages {
     flex: 1 1 auto;
     min-height: 0;
-    overflow-y: auto;
-    overflow-x: hidden;
+    overflow: hidden auto;
     padding: 14px 16px;
 }
 
@@ -557,7 +559,7 @@
     background: var(--im-panel);
     border: 1px solid var(--im-border);
     border-radius: 8px;
-    box-shadow: 0 1px 1px rgba(16, 24, 40, .04);
+    box-shadow: 0 1px 1px rgb(16 24 40 / 4%);
 }
 
 .im-msg-mine .im-bubble {
@@ -570,7 +572,7 @@
     font-size: 13px;
     line-height: 20px;
     white-space: pre-wrap;
-    word-break: break-word;
+    overflow-wrap: break-word;
 }
 
 .im-bubble-meta {
@@ -581,7 +583,7 @@
 }
 
 .im-msg-mine .im-bubble-meta {
-    color: rgba(255, 255, 255, .78);
+    color: rgb(255 255 255 / 78%);
     text-align: right;
 }
 
@@ -595,7 +597,7 @@
     max-width: 90%;
     padding: 3px 10px;
     border-radius: 10px;
-    background: rgba(27, 31, 36, .06);
+    background: rgb(27 31 36 / 6%);
     color: var(--im-text-soft);
     font-size: 12px;
     line-height: 18px;
@@ -647,7 +649,7 @@
 
 .im-composer textarea:focus {
     border-color: var(--im-accent);
-    box-shadow: 0 0 0 2px rgba(78, 110, 242, .12);
+    box-shadow: 0 0 0 2px rgb(78 110 242 / 12%);
 }
 
 .im-composer-actions {
@@ -756,11 +758,6 @@
 }
 
 /* ---------------- 页面外壳: 与旧 Ace page-header 对齐 ---------------- */
-.im-page {
-    font-family: 'Open Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif;
-    font-size: 13px;
-}
-
 .im-page .page-header {
     padding: 7px 0 16px;
     margin: 0 0 12px;

@@ -605,7 +605,7 @@
     /* 分割线 hr hr-24 */
     .hr-24 {
       margin: 24px 0;
-      border-top: 1px solid rgba(0, 0, 0, 0.11);
+      border-top: 1px solid rgb(0 0 0 / 11%);
     }
 
     /* 旧页 col-xs-5 的宽度：所有宽度下都是 41.6667% */
@@ -858,16 +858,14 @@
     inset: 0;
     z-index: 2050;
     overflow-y: auto;
-    background: rgba(0, 0, 0, 0.35);
-  }
+    background: rgb(0 0 0 / 35%);
 
-  .ace-modal-overlay {
     .ace-modal {
       box-sizing: border-box;
       width: 600px;
       max-width: calc(100vw - 20px);
       margin: 30px auto;
-      border: 1px solid rgba(0, 0, 0, 0.2);
+      border: 1px solid rgb(0 0 0 / 20%);
       border-radius: 0;
       background: #fff;
     }
@@ -1128,7 +1126,7 @@
         height: 20px;
         border-radius: 100%;
         background: #fff;
-        box-shadow: 0 1px 1px 1px rgba(0, 0, 0, 0.3);
+        box-shadow: 0 1px 1px 1px rgb(0 0 0 / 30%);
         color: #468fcc;
         font-size: 11px;
         line-height: 20px;

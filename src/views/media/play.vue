@@ -150,7 +150,7 @@
       padding: 6px 10px;
       color: #fff;
       font-size: 13px;
-      background-color: rgba(209, 91, 71, 0.85);
+      background-color: rgb(209 91 71 / 85%);
     }
   }
 </style>

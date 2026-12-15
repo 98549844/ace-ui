@@ -716,6 +716,7 @@
 
         img {
           display: block;
+
           /* 旧页 loadImages(): 桌面 250、移动端(<768) 100 */
           width: 250px;
           height: 250px;
@@ -969,7 +970,7 @@
         flex: 1 1 auto;
         padding: 8px 4px 8px 12px;
         color: #393939;
-        word-break: break-word;
+        overflow-wrap: break-word;
       }
 
       .pin {

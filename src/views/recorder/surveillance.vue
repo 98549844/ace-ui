@@ -89,5 +89,5 @@
 </script>
 
 <style lang="less" scoped>
-  @import './recorder.less';
+  @import url('./recorder.less');
 </style>
