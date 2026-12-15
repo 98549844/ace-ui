@@ -159,6 +159,9 @@
    颜色/字号/圆角/按钮配色都交给 <n-config-provider :theme-overrides="aceDialogTheme"> 里的
    Card / Button 主题变量，这里只保留 naive 主题变量表达不了的结构性间距和分隔线。 */
 .new-event-modal {
+    --ne-textarea-w: 552px;
+    min-width: 600px;
+
     .n-card-header {
         padding: 15px 20px !important;
         border-bottom: 1px solid #e5e5e5;
@@ -345,6 +348,37 @@
         padding: 5px 8px;
         font-size: 14px;
     }
+
+    /* 原版是原生 textarea(默认 resize: both)，四向都能拖；naive 只给 wrapper 单项 vertical。
+       改成让带边框的 .n-input 自己可拖（内部 textarea 高宽 100% 跟随，边框也跟着走）。 */
+    resize: both;
+    overflow: hidden;
+    min-width: 200px;
+
+    .n-input-wrapper {
+        resize: none !important;
+    }
+}
+
+/* 事件弹窗宽度跟着 textarea 走：拖宽时整张卡一起变宽，textarea 不会溢出弹窗。
+   naive 的 .n-input 是 width:100%，在 max-content/fit-content 卡片里会循环，所以给 textarea
+   一个确定初值 = 卡片宽 - 左右内边距(24x2)；选择器用 3 个类压过 naive 的 .n-input.n-input--textarea，
+   但不加 !important —— 这样 resize 写进 inline 的 width 仍然优先。 */
+.n-modal.event-detail-modal,
+.n-modal.new-event-modal {
+    width: fit-content;
+    max-width: calc(100vw - 32px);
+}
+
+.event-detail-modal {
+    --ne-textarea-w: 472px;
+    min-width: 520px;
+}
+
+.event-detail-modal .ne-textarea.n-input--textarea,
+.new-event-modal .ne-textarea.n-input--textarea {
+    width: min(var(--ne-textarea-w), calc(100vw - 80px));
+    max-width: calc(100vw - 80px);
 }
 
 /* 未来 3 天提醒弹窗（同样 teleport 到 body） */

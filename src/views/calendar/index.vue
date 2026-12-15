@@ -28,13 +28,7 @@
     </div>
 
     <!-- 新建事件（样式对齐旧页 Bootstrap3 弹窗） -->
-    <n-modal
-      v-model:show="showCreate"
-      preset="card"
-      class="new-event-modal"
-      style="width: 600px"
-      title="New Event:"
-    >
+    <n-modal v-model:show="showCreate" preset="card" class="new-event-modal" title="New Event:">
       <div class="create-range">From {{ createRange.start }} to {{ createRange.end }}</div>
       <div class="level-row">
         <n-radio-group v-model:value="createForm.level" size="large" class="level-group">
@@ -53,8 +47,7 @@
         class="ne-textarea"
         type="textarea"
         placeholder="New Event"
-        resize="vertical"
-        :autosize="{ minRows: 3, maxRows: 8 }"
+        :rows="3"
         @keydown.enter.shift.prevent="submitCreate"
       />
       <template #footer>
@@ -66,12 +59,14 @@
     </n-modal>
 
     <!-- 事件详情 / 编辑 -->
-    <n-modal v-model:show="showDetail" preset="card" style="width: 520px" title="Event">
+    <n-modal v-model:show="showDetail" preset="card" class="event-detail-modal" title="Event">
+      <!-- 不用 autosize: 它会顶掉 naive 自带的 resizable(高度被内容撑死), 旧页是可直接拖拽拉高的 -->
       <n-input
         v-model:value="detailForm.event"
+        class="ne-textarea"
         type="textarea"
         :readonly="!editing"
-        :autosize="{ minRows: 8, maxRows: 12 }"
+        :rows="10"
       />
       <template #footer>
         <n-space justify="space-between" style="width: 100%">
