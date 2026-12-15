@@ -755,7 +755,8 @@
       align-items: center;
       margin: 0 0 20px;
       font-size: 18px;
-      font-weight: 400;
+      // 旧页是 <h4 class="lighter">（细体），按用户要求改为粗体
+      font-weight: 550;
       color: #4b8ef7;
     }
 
