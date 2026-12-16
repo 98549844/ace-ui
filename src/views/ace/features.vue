@@ -83,7 +83,7 @@
             <tr v-for="item in components" :key="item.name">
               <td>
                 <span class="comp-icon">{{ item.icon }}</span>
-                <span class="comp-name">{{ item.name }}</span>
+                <router-link :to="item.to" class="comp-name">{{ item.name }}</router-link>
               </td>
               <td class="hidden-480">{{ item.desc }}</td>
             </tr>
@@ -96,28 +96,48 @@
 
 <script lang="ts" setup>
   // 内容照抄旧页 ace/modules/features/index.html
-  // 旧页里的每个组件链接指向尚未迁移的页面, 这里先保留纯文本, 避免死链
+  // 旧页每个组件名都是超链接, 指向对应功能页; 这里用 router-link 做同站跳转,
+  // to 取各自路由模块里真实存在的路径(父路由重定向已确认):
+  // /files、/gallery、/media、/users、/reports、/notifications→polling、/websocket、/recorder→playback
   const components = [
     {
       icon: '📂',
       name: 'Files 开发中',
+      to: '/files',
       desc: '1. 树状文件列表 2. 文件上传 3. 文件下载 4. 文件分享 5. 文件搜索 6.文件预览',
     },
-    { icon: '🖼', name: '相册 | Gallery', desc: '1. 相册列表 2. 相册上传 3. 相册下载 4. 相册预览' },
+    {
+      icon: '🖼',
+      name: '相册 | Gallery',
+      to: '/gallery',
+      desc: '1. 相册列表 2. 相册上传 3. 相册下载 4. 相册预览',
+    },
     {
       icon: '🎥',
       name: '影片 | Media',
+      to: '/media',
       desc: '1. 影片列表 2. 影片上传 3. 影片下载 4. 影片切片缓存',
     },
     {
       icon: '👥',
       name: '用户管理',
+      to: '/users',
       desc: '1. 用户列表 2. 权限控制 3. 角色列表 4. 权限列表 5. 菜单管理(未完成开发)',
     },
-    { icon: '🐞', name: 'bug reports 开发中', desc: '1. 报告列表 2. 新增报告 3. 编辑/更新报告 4. 删除报告' },
-    { icon: '✉', name: 'Notifications | SSM', desc: '1. 定时推送消息 2. 实时推送消息' },
-    { icon: '💬', name: 'WebSocket 开发中', desc: '1. IM 即时通讯' },
-    { icon: '📷', name: 'Web Record', desc: '1. 播放使用者页面活动' },
+    {
+      icon: '🐞',
+      name: 'bug reports 开发中',
+      to: '/reports',
+      desc: '1. 报告列表 2. 新增报告 3. 编辑/更新报告 4. 删除报告',
+    },
+    {
+      icon: '✉',
+      name: 'Notifications | SSM',
+      to: '/notifications',
+      desc: '1. 定时推送消息 2. 实时推送消息',
+    },
+    { icon: '💬', name: 'WebSocket 开发中', to: '/websocket', desc: '1. IM 即时通讯' },
+    { icon: '📷', name: 'Web Record', to: '/recorder/playback', desc: '1. 播放使用者页面活动' },
   ];
 </script>
 
