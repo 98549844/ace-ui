@@ -5,10 +5,10 @@ import { NaiveUiResolver } from 'unplugin-vue-components/resolvers';
 import vue from '@vitejs/plugin-vue';
 import vueJsx from '@vitejs/plugin-vue-jsx';
 
-import { configHtmlPlugin } from './html';
-import { configCompressPlugin } from './compress';
-import { configVisualizerPlugin } from './visualizer';
-import { editorMdAssets } from './editorMd';
+import { configHtmlPlugin } from './html.ts';
+import { configCompressPlugin } from './compress.ts';
+import { configVisualizerPlugin } from './visualizer.ts';
+import { editorMdAssets } from './editorMd.ts';
 
 export function createVitePlugins(viteEnv: ViteEnv, isBuild: boolean) {
   const { VITE_BUILD_COMPRESS, VITE_BUILD_COMPRESS_DELETE_ORIGIN_FILE } = viteEnv;

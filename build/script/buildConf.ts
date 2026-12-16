@@ -1,14 +1,17 @@
 /**
  * Generate additional configuration files when used for packaging. The file can be configured with some global variables, so that it can be changed directly externally without repackaging
  */
-import { GLOB_CONFIG_FILE_NAME, OUTPUT_DIR } from '../constant';
-import fs, { writeFileSync } from 'fs-extra';
+import { GLOB_CONFIG_FILE_NAME, OUTPUT_DIR } from '../constant.ts';
+// build/ 按 ESM 加载（build/package.json 的 type=module），fs-extra 是 CJS，
+// 只能用默认导入再解构，具名导入在 ESM 下拿不到（cjs-module-lexer 识别不到 writeFileSync）
+import fs from 'fs-extra';
+const { writeFileSync } = fs;
 import chalk from 'chalk';
 
-import { getRootPath, getEnvConfig } from '../utils';
-import { getConfigFileName } from '../getConfigFileName';
+import { getRootPath, getEnvConfig } from '../utils.ts';
+import { getConfigFileName } from '../getConfigFileName.ts';
 
-import pkg from '../../package.json';
+import pkg from '../../package.json' with { type: 'json' };
 
 function createConfig(
   {

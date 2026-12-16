@@ -1,11 +1,13 @@
 import type { UserConfig, ConfigEnv } from 'vite';
 import { loadEnv } from 'vite';
 import { resolve } from 'path';
-import { wrapperEnv } from './build/utils';
-import { createVitePlugins } from './build/vite/plugin';
-import { OUTPUT_DIR } from './build/constant';
-import { createProxy } from './build/vite/proxy';
-import pkg from './package.json';
+// 以下 import 带 .ts / index.ts 后缀与 JSON attributes：
+// vite 8 的 configLoader 未来默认换成 native（Node 原生加载），原生 ESM 不做后缀猜测
+import { wrapperEnv } from './build/utils.ts';
+import { createVitePlugins } from './build/vite/plugin/index.ts';
+import { OUTPUT_DIR } from './build/constant.ts';
+import { createProxy } from './build/vite/proxy.ts';
+import pkg from './package.json' with { type: 'json' };
 import { format } from 'date-fns';
 const { dependencies, devDependencies, name, version } = pkg;
 
@@ -26,7 +28,7 @@ export default ({ command, mode }: ConfigEnv): UserConfig => {
   const isBuild = command === 'build';
   return {
     base: VITE_PUBLIC_PATH,
-    esbuild: {},
+    // vite 8 改用 rolldown 后不再接受空的 esbuild 配置项，留着只会打一条无意义的告警
     resolve: {
       alias: [
         {

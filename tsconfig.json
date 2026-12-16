@@ -3,6 +3,9 @@
     "target": "esnext",
     "module": "esnext",
     "moduleResolution": "bundler",
+    // vite 8 configLoader 未来的 native 模式要求相对 import 带扩展名，
+    // build/ 与 vite.config.mts 里改用 './x.ts' 写法后需要放开这条（noEmit 下合法）
+    "allowImportingTsExtensions": true,
     "strict": true,
     "forceConsistentCasingInFileNames": true,
     "allowSyntheticDefaultImports": true,
