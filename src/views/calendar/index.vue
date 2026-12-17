@@ -5,7 +5,7 @@
     <div class="page-header">
       <h2 class="page-title">
         Full Calendar 6
-        <small>›› with draggable and editable events</small>
+        <small>›› editable events</small>
       </h2>
     </div>
 
