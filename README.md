@@ -1,5 +1,9 @@
 # Naive Ui Admin
 
+> **ACE UI** — 本仓库是 [jekip/naive-ui-admin](https://github.com/jekip/naive-ui-admin) 的 fork，已改造为
+> Ace Application 的新前端（Vue3 + Naive UI + Vite）。上游原始说明保留在下方仅作参考，
+> 本仓库的实际实现与迁移进度见 `process.md`。
+
 ## 🚀 简介
 
 `Naive Ui Admin` 是一款基于 MIT 协议开源、可免费商用的中后台解决方案，基于 Vue 3、Vite、Naive UI 和 TypeScript 构建。

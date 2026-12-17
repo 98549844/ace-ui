@@ -35,7 +35,7 @@
         </n-descriptions-item>
         <n-descriptions-item :label="t('about.github')">
           <div class="flex items-center">
-            <a href="https://github.com/jekip/naive-ui-admin" class="py-2" target="_blank">{{
+            <a href="https://github.com/98549844/ace-ui" class="py-2" target="_blank">{{
               t('about.viewGithub')
             }}</a>
           </div>

@@ -65,6 +65,6 @@ export default {
     officialWebsite: 'Website',
     community: 'Community',
     communication: 'Forum',
-    copyright: 'naive-ui-admin · Made by Ah jung',
+    copyright: 'Ace UI - Project for Ace Application',
   },
 };

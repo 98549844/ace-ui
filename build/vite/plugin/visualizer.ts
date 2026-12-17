@@ -15,7 +15,7 @@ export function configVisualizerPlugin(): Plugin[] {
     visualizer({
       // 输出到 .analyze 而不是 dist，产物目录保持干净
       filename: resolve(process.cwd(), '.analyze/stats.html'),
-      title: 'naive-ui-admin 打包体积分析',
+      title: 'ACE UI 打包体积分析',
       template: 'treemap',
       gzipSize: true,
       brotliSize: true,

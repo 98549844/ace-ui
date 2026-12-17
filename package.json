@@ -1,5 +1,5 @@
 {
-  "name": "naive-ui-admin",
+  "name": "ace-ui",
   "version": "3.0.0",
   "author": {
     "name": "Ahjung",
@@ -119,7 +119,7 @@
   "keywords": [
     "vue",
     "naive-ui",
-    "naive-ui-admin",
+    "ace-ui",
     "vue3",
     "ts",
     "tsx",
@@ -128,13 +128,13 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/jekip/naive-ui-admin.git"
+    "url": "git+https://github.com/98549844/ace-ui.git"
   },
   "license": "MIT",
   "bugs": {
-    "url": "https://github.com/jekip/naive-ui-admin/issues"
+    "url": "https://github.com/98549844/ace-ui/issues"
   },
-  "homepage": "https://github.com/jekip/naive-ui-admin",
+  "homepage": "https://github.com/98549844/ace-ui",
   "engines": {
     "node": ">=20.19.0",
     "pnpm": ">=10"

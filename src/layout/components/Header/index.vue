@@ -327,7 +327,7 @@
           icon: 'GithubOutlined',
           tips: t('layout.header.github'),
           eventObject: {
-            click: () => window.open('https://github.com/jekip/naive-ui-admin'),
+            click: () => window.open('https://github.com/98549844/ace-ui'),
           },
         },
         {

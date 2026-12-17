@@ -32,3 +32,4 @@ pnpm-debug.log*
 naive-ui-admin.iml
 package-lock.json
 *.log
+ace-ui.iml
