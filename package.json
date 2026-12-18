@@ -10,7 +10,7 @@
   "scripts": {
     "bootstrap": "pnpm install",
     "serve": "pnpm run dev",
-    "dev": "vite",
+    "dev": "node scripts/vite-cache-guard.mjs && vite",
     "build": "vite build && esno ./build/script/postBuild.ts && pnpm run size",
     "build:docker": "vite build --mode docker && esno ./build/script/postBuild.ts --mode docker && pnpm run size",
     "build:no-cache": "pnpm clean:cache && pnpm run build",
