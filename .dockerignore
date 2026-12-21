@@ -1,0 +1,24 @@
+# 构建上下文过滤：node_modules 745MB 是构建慢/失败的主因（镜像里要按 linux 重新装依赖）
+node_modules
+dist
+.vite
+coverage
+
+# 版本库与 IDE
+.git
+.gitignore
+.idea
+*.iml
+.vscode
+
+# 日志与临时文件
+*.log
+logs
+npm-debug.log*
+pnpm-debug.log*
+.DS_Store
+Thumbs.db
+
+# 文档
+README.md
+CHANGELOG.md
