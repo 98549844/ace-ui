@@ -367,7 +367,7 @@
   const ALLOWED_VIDEO_TYPES = ['mp4', 'avi', 'mov', 'mkv'];
   const VIDEO_FPS = 2;
   const THEME_KEY = 'ace.minimax.theme';
-  const DEFAULT_MODELS = ['MiniMax-M3.1-Flash', 'MiniMax-M3'];
+  const DEFAULT_MODELS = ['MiniMax-M4', 'MiniMax-M3.1-Flash', 'MiniMax-M3'];
   const ACCEPT_TYPES =
     'image/png,image/jpeg,image/gif,image/webp,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,text/plain,.mp4,.avi,.mov,.mkv,video/*';
 
