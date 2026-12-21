@@ -36,5 +36,12 @@
         }
       }
     }
+
+    /* 暗色: 分割线原本是浅灰 */
+    body.ace-dark & {
+      .page-header {
+        border-bottom-color: var(--ace-border);
+      }
+    }
   }
 </style>

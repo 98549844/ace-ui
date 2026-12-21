@@ -506,7 +506,128 @@
 
   .mde-loading {
     padding: 20px;
-    color: #999;
+    color: var(--ace-text-weak);
+  }
+
+  /* 暗色: 表头渐变、widget 卡片、输入框、正文都是硬编码的 light 配色 */
+  body.ace-dark & {
+    color: var(--ace-text);
+
+    .page-header {
+      border-bottom-color: var(--ace-border);
+
+      h1 small,
+      .icon-double-angle {
+        color: var(--ace-text-weak);
+      }
+    }
+
+    .table {
+      border-color: var(--ace-border);
+
+      th,
+      td {
+        border-color: var(--ace-border);
+      }
+
+      thead tr {
+        background: var(--ace-head-bg);
+      }
+
+      th {
+        color: var(--ace-text);
+      }
+
+      td {
+        color: var(--ace-text);
+      }
+
+      tbody tr:hover > td {
+        background: var(--ace-hover);
+      }
+    }
+
+    .widget-box {
+      background: var(--ace-surface);
+      border-color: var(--ace-border);
+    }
+
+    .widget-header {
+      background: var(--ace-head-bg);
+      border-bottom-color: var(--ace-border);
+    }
+
+    input,
+    select,
+    textarea {
+      border-color: var(--ace-border);
+      background: transparent;
+      color: var(--ace-text);
+    }
+
+    /* .level-select 自己在 light 里写了 background: #fff, 类选择器优先级高于上面的标签选择器 */
+    .search-bar .level-select {
+      background: var(--ace-surface);
+      border-color: var(--ace-border);
+      color: var(--ace-text);
+    }
+
+    /* 原生下拉展开后的选项列表由 UA 绘制, 指定 color-scheme 才会跟着变暗 */
+    .search-bar select {
+      color-scheme: dark;
+    }
+
+    /* 新建/详情页 Level 下拉: light 里 .form-group .control-input select 的层叠优先级高于上面的标签选择器 */
+    .form-group .control-input {
+      input,
+      select {
+        background: transparent;
+        border-color: var(--ace-border);
+        color: var(--ace-text);
+        color-scheme: dark;
+      }
+    }
+
+    /* 表格横向滚动条轨道在暗色下仍是白条(.table-wrap 是本页表格的滚动容器) */
+    .table-wrap,
+    .table-responsive,
+    .widget-main {
+      scrollbar-color: rgba(255, 255, 255, 0.28) transparent;
+    }
+
+    .table-wrap::-webkit-scrollbar,
+    .table-responsive::-webkit-scrollbar,
+    .widget-main::-webkit-scrollbar {
+      height: 10px;
+      width: 10px;
+    }
+
+    .table-wrap::-webkit-scrollbar-track,
+    .table-responsive::-webkit-scrollbar-track,
+    .widget-main::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .table-wrap::-webkit-scrollbar-thumb,
+    .table-responsive::-webkit-scrollbar-thumb,
+    .widget-main::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.28);
+      border-radius: 5px;
+    }
+
+    .field-chip {
+      background: var(--ace-head-bg);
+      border-color: var(--ace-border);
+    }
+
+    .report-content-static,
+    .mde-preview {
+      color: var(--ace-text);
+    }
+
+    .read-mode-tip {
+      color: #6fbf73;
+    }
   }
 
   /* 旧页 Operation 列的按钮组是 hidden-sm hidden-xs（<992px 不显示，只留空单元格） */
@@ -514,5 +635,62 @@
     .table .op-group {
       display: none;
     }
+  }
+}
+
+/* ---------------- 暗色: editormd 编辑器 ----------------
+   editormd 的样式来自旧站静态文件 /editor-assets/css/editormd.min.css, 不能改源文件,
+   这里只在 body.ace-dark 下覆盖面板/工具栏/编辑区/预览区这几处最显眼的浅色。 */
+body.ace-dark {
+  .editor-panel {
+    background: var(--ace-surface);
+    border-color: var(--ace-border);
+  }
+
+  /* editormd 的 css 是运行时后加载的, 同优先级会盖掉这里的规则, 这几条必须 !important */
+  .panel-heading {
+    background: var(--ace-head-bg) !important;
+    border-color: var(--ace-border) !important;
+    color: var(--ace-text) !important;
+  }
+
+  #report-subject {
+    background: transparent;
+    border-color: var(--ace-border);
+    color: var(--ace-text);
+  }
+
+  .editormd-toolbar {
+    background: var(--ace-head-bg);
+    border-bottom: 1px solid var(--ace-border);
+  }
+
+  .editormd-toolbar a {
+    color: var(--ace-text-weak);
+  }
+
+  .CodeMirror {
+    background: var(--ace-surface);
+    color: var(--ace-text);
+  }
+
+  .CodeMirror-gutters {
+    background: var(--ace-head-bg);
+    border-right-color: var(--ace-border);
+  }
+
+  .CodeMirror-linenumber {
+    color: var(--ace-text-weak);
+  }
+
+  .CodeMirror-cursor {
+    border-left-color: var(--ace-text);
+  }
+
+  .editormd-preview,
+  .editormd-preview-container,
+  .markdown-body {
+    background: var(--ace-surface);
+    color: var(--ace-text);
   }
 }

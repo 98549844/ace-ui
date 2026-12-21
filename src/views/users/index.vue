@@ -1423,6 +1423,142 @@
       background: #fff;
       box-shadow: 0 5px 10px rgb(0 0 0 / 20%);
     }
+
+    /* 暗色: 搜索面板/表格/分页/明细/资料卡都是硬编码的 light 配色 */
+    body.ace-dark & {
+      color: var(--ace-text);
+
+      .page-header {
+        border-bottom-color: var(--ace-border);
+
+        h1 small,
+        .icon-double-angle {
+          color: var(--ace-text-weak);
+        }
+      }
+
+      .search-area {
+        background: var(--ace-head-bg);
+        border-color: var(--ace-border);
+      }
+
+      .form-control {
+        background: transparent;
+        border-color: var(--ace-border);
+        color: var(--ace-text);
+      }
+
+      .table {
+        border-color: var(--ace-border);
+
+        th,
+        td {
+          border-color: var(--ace-border);
+        }
+
+        th {
+          border-bottom-color: var(--ace-border);
+          color: var(--ace-text);
+        }
+
+        th .ace-fa {
+          color: var(--ace-text-weak);
+        }
+
+        td {
+          color: var(--ace-text);
+        }
+
+        tbody tr:hover > td {
+          background: var(--ace-hover);
+        }
+
+        .text-muted {
+          color: var(--ace-text-weak);
+        }
+      }
+
+      .name-editor .name-editor-input {
+        background: transparent;
+        border-color: var(--ace-border);
+        color: var(--ace-text);
+      }
+
+      .btn-xs.btn-default {
+        background: var(--ace-head-bg);
+        border-color: var(--ace-border);
+        color: var(--ace-text);
+      }
+
+      .pagination li {
+        a {
+          border-color: var(--ace-border);
+          background: transparent;
+        }
+
+        &.disabled a {
+          color: var(--ace-text-weak);
+        }
+      }
+
+      .page-size {
+        color: var(--ace-text);
+
+        select {
+          background: transparent;
+          border-color: var(--ace-border);
+          color: var(--ace-text);
+        }
+      }
+
+      .pagination-info {
+        color: var(--ace-text-weak);
+      }
+
+      .detail-row > td {
+        border-top-color: var(--ace-border);
+        background: var(--ace-head-bg);
+      }
+
+      .table-detail {
+        background: var(--ace-surface);
+        border-color: var(--ace-border);
+      }
+
+      .avatar-box {
+        background: transparent;
+        border-color: var(--ace-border);
+      }
+
+      .profile-user-info {
+        border-top-color: var(--ace-border);
+      }
+
+      .profile-info-row {
+        border-bottom-color: var(--ace-border);
+      }
+
+      .profile-info-name {
+        background: var(--ace-head-bg);
+        color: var(--ace-link);
+      }
+
+      .chosen-choices {
+        background: transparent;
+        border-color: var(--ace-border);
+      }
+
+      .search-choice {
+        background: var(--ace-head-bg);
+        border-color: var(--ace-border);
+        color: var(--ace-text);
+      }
+
+      .expire-editor {
+        background: var(--ace-surface);
+        border-color: var(--ace-border);
+      }
+    }
   }
 </style>
 
@@ -1488,6 +1624,35 @@
       color: #999;
       cursor: default;
       background: #fff;
+    }
+  }
+
+  /* 暗色: 弹窗卡片与 chosen 下拉(teleport 到 body, 只能走非 scoped 规则) */
+  body.ace-dark .ace-dialog {
+    .n-card-header {
+      border-bottom-color: var(--ace-border);
+    }
+
+    .n-card__footer {
+      border-top-color: var(--ace-border);
+    }
+  }
+
+  body.ace-dark .ace-dialog-body {
+    color: var(--ace-text);
+  }
+
+  body.ace-dark .chosen-drop {
+    background: var(--ace-surface);
+    border-color: var(--ace-border);
+
+    li {
+      color: var(--ace-text);
+    }
+
+    .no-results {
+      background: transparent;
+      color: var(--ace-text-weak);
     }
   }
 </style>

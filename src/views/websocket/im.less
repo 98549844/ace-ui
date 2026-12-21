@@ -801,3 +801,19 @@
     color: #a1a1a1;
 }
 
+
+/* ---------------- 暗色 ----------------
+   页面所有颜色都走 --im-* 变量, 只在 body.ace-dark 下重定义这一组即可, light 模式不变。 */
+body.ace-dark .im-page {
+    --im-bg: #101014;
+    --im-panel: #18181c;
+    --im-side-bg: #1b1b20;
+    --im-surface: #232329;
+    --im-border: rgb(255 255 255 / 14%);
+    --im-text: rgb(255 255 255 / 82%);
+    --im-text-soft: rgb(255 255 255 / 62%);
+    --im-muted: rgb(255 255 255 / 45%);
+    --im-accent-soft: rgb(78 110 242 / 22%);
+    --im-offline: rgb(255 255 255 / 35%);
+    --im-shadow: 0 1px 2px rgb(0 0 0 / 40%), 0 8px 24px rgb(0 0 0 / 32%);
+}

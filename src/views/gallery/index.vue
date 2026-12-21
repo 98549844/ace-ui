@@ -568,6 +568,53 @@
       height: 40px;
       text-align: center;
     }
+
+    /* 暗色: 折叠面板/拖拽区/缩略图卡的浅灰底与深灰文字 */
+    body.ace-dark & {
+      .page-header {
+        border-bottom-color: var(--ace-border);
+
+        h1 small,
+        h1 .icon-angle {
+          color: var(--ace-text-weak);
+        }
+      }
+
+      .gallery-collapse {
+        :deep(.n-collapse-item) {
+          border-color: var(--ace-border);
+        }
+
+        :deep(.n-collapse-item__header) {
+          background-color: var(--ace-head-bg);
+        }
+
+        .collapse-title small {
+          color: var(--ace-text-weak);
+        }
+      }
+
+      .gallery-upload {
+        :deep(.n-upload-dragger) {
+          background-color: var(--ace-head-bg);
+          border-color: var(--ace-border);
+        }
+      }
+
+      .dz-message {
+        color: var(--ace-text);
+
+        .dz-drop,
+        .dz-hint {
+          color: var(--ace-text-weak);
+        }
+      }
+
+      .ace-thumbnails li {
+        background-color: var(--ace-surface);
+        border-color: var(--ace-border);
+      }
+    }
   }
 </style>
 
@@ -598,5 +645,20 @@
     display: flex;
     gap: 8px;
     justify-content: flex-end;
+  }
+
+  /* 暗色: 弹窗卡片分隔线与正文色 */
+  body.ace-dark .ace-dialog {
+    .n-card-header {
+      border-bottom-color: var(--ace-border);
+    }
+
+    .n-card__footer {
+      border-top-color: var(--ace-border);
+    }
+  }
+
+  body.ace-dark .ace-dialog-body {
+    color: var(--ace-text);
   }
 </style>

@@ -197,6 +197,43 @@
   .csv-table {
     word-break: break-all;
   }
+
+  /* 暗色: 表单/表格/标签都是硬编码的 light 配色 */
+  body.ace-dark & {
+    .page-header {
+      border-bottom-color: var(--ace-border);
+    }
+
+    label,
+    .form-group label {
+      color: var(--ace-text);
+    }
+
+    .form-control {
+      color: var(--ace-text);
+      background-color: transparent;
+      border-color: var(--ace-border);
+    }
+
+    .table {
+      border-color: var(--ace-border);
+
+      th,
+      td {
+        border-color: var(--ace-border);
+        color: var(--ace-text);
+      }
+
+      th {
+        color: var(--ace-text);
+        border-top-color: var(--ace-text-weak);
+      }
+
+      tbody tr:hover > td {
+        background-color: var(--ace-hover);
+      }
+    }
+  }
 }
 
 /* 旧页 showLoading(): artDialog 里只放一张 ajax-loader gif; 弹窗本身沿用 naive-ui 全局 dialog */
@@ -220,4 +257,9 @@
     width: 32px;
     height: 32px;
   }
+}
+
+body.ace-dark .ace-ds-loading {
+  background: var(--ace-surface);
+  border-color: var(--ace-border);
 }

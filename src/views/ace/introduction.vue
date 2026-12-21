@@ -71,5 +71,12 @@
       color: #428bca;
       font-size: 14px;
     }
+
+    /* 暗色: 正文深灰换成变量, 否则在深色卡片上几乎不可读 */
+    body.ace-dark & {
+      .intro-text {
+        color: var(--ace-text);
+      }
+    }
   }
 </style>

@@ -22,6 +22,11 @@
     background: #fff;
   }
 
+  /* 暗色: 外框不再铺白底(iframe 里的 doc.html 是后端页面, 仍是浅色) */
+  body.ace-dark .nextdoc-page {
+    background: transparent;
+  }
+
   .nextdoc-iframe {
     display: block;
     width: 100%;

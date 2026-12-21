@@ -415,3 +415,81 @@
 
 
 
+/* ---------------- 暗色 ----------------
+   页面底色/文字原本硬编码 light 配色; 这里只在 body.ace-dark 下换色,
+   light 模式仍然走上面各条字面色值。FullCalendar 6 自带 --fc-* 变量, 直接覆盖即可。 */
+body.ace-dark .ace-calendar {
+    background: transparent;
+    color: var(--ace-text);
+
+    .page-header {
+        border-bottom-color: var(--ace-border);
+
+        .page-title small {
+            color: var(--ace-text-weak);
+        }
+    }
+
+    .calendar-search .search-label {
+        color: var(--ace-text-weak);
+    }
+
+    .fc {
+        --fc-border-color: var(--ace-border);
+        --fc-page-bg-color: transparent;
+        --fc-neutral-bg-color: var(--ace-hover);
+        --fc-today-bg-color: rgb(64 158 255 / 14%);
+        --fc-button-bg-color: #2a2a30;
+        --fc-button-border-color: var(--ace-border);
+        --fc-button-text-color: var(--ace-text);
+        --fc-button-hover-bg-color: #34343c;
+        --fc-button-hover-border-color: var(--ace-border);
+        --fc-button-active-bg-color: #3d3d47;
+        --fc-button-active-border-color: var(--ace-border);
+        --fc-list-event-hover-bg-color: var(--ace-hover);
+
+        color: var(--ace-text);
+
+        .fc-toolbar-title {
+            color: var(--ace-link);
+        }
+
+        .fc-day-today {
+            background: rgb(64 158 255 / 14%) !important;
+        }
+
+        .fc-col-header-cell-cushion,
+        .fc-daygrid-day-number {
+            color: var(--ace-text);
+        }
+
+        .fc-season-view .fc-multimonth-title {
+            color: #ff7b7b;
+        }
+    }
+}
+
+body.ace-dark .new-event-modal {
+    .n-card-header {
+        border-bottom-color: var(--ace-border);
+    }
+
+    .n-card__footer {
+        border-top-color: var(--ace-border);
+    }
+}
+
+body.ace-dark .create-range {
+    color: var(--ace-text);
+}
+
+body.ace-dark .calendar-reminder-modal {
+    .reminder-head,
+    .reminder-group h4 {
+        color: var(--ace-link);
+    }
+
+    .reminder-group {
+        background: rgb(255 255 255 / 6%);
+    }
+}

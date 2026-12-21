@@ -509,6 +509,52 @@
         line-height: 1.4;
       }
     }
+
+    /* 暗色: 折叠面板/拖拽区的浅灰底与深灰文字 */
+    body.ace-dark & {
+      .page-header {
+        border-bottom-color: var(--ace-border);
+
+        h1 small,
+        h1 .icon-double-angle {
+          color: var(--ace-text-weak);
+        }
+      }
+
+      .media-collapse {
+        :deep(.n-collapse-item) {
+          border-color: var(--ace-border);
+        }
+
+        :deep(.n-collapse-item__header) {
+          background-color: var(--ace-head-bg);
+        }
+
+        .collapse-title small {
+          color: var(--ace-text-weak);
+        }
+      }
+
+      .media-upload {
+        :deep(.n-upload-dragger) {
+          background-color: var(--ace-head-bg);
+          border-color: var(--ace-border);
+        }
+      }
+
+      .dz-message {
+        color: var(--ace-text);
+
+        .dz-drop,
+        .dz-hint {
+          color: var(--ace-text-weak);
+        }
+      }
+
+      .ace-thumbnails > li {
+        background-color: var(--ace-surface);
+      }
+    }
   }
 </style>
 
@@ -545,5 +591,20 @@
     display: flex;
     justify-content: center;
     padding: 6px 0;
+  }
+
+  /* 暗色: 弹窗卡片分隔线与正文色 */
+  body.ace-dark .ace-dialog {
+    .n-card-header {
+      border-bottom-color: var(--ace-border);
+    }
+
+    .n-card__footer {
+      border-top-color: var(--ace-border);
+    }
+  }
+
+  body.ace-dark .ace-dialog-body {
+    color: var(--ace-text);
   }
 </style>

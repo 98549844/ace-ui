@@ -20,5 +20,12 @@
       line-height: 35.2px;
       color: #393939;
     }
+
+    /* 暗色: 标题深灰在深色底上不可读 */
+    body.ace-dark & {
+      h1 {
+        color: var(--ace-text);
+      }
+    }
   }
 </style>

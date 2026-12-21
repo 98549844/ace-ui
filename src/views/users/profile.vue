@@ -1215,5 +1215,66 @@
         margin-top: 8px;
       }
     }
+
+    /* 暗色: 页头/头像框/资料表/按钮都是硬编码的 light 配色 */
+    body.ace-dark & {
+      .page-header {
+        border-bottom-color: var(--ace-border);
+
+        h1 {
+          color: var(--ace-text);
+        }
+
+        h1 small {
+          color: var(--ace-text-weak);
+        }
+      }
+
+      .ace-thumbnails .avatar-cell {
+        background: var(--ace-surface);
+        border-color: var(--ace-border);
+      }
+
+      .btn-apps .btn-app {
+        background: var(--ace-head-bg);
+        border-color: var(--ace-border);
+        color: var(--ace-text);
+
+        &.btn-light {
+          background: var(--ace-surface);
+          border-color: var(--ace-border);
+        }
+      }
+
+      .profile-user-info {
+        border-top-color: var(--ace-border);
+
+        .profile-info-row {
+          border-bottom-color: var(--ace-border);
+
+          &:nth-child(odd) {
+            background: var(--ace-head-bg);
+          }
+        }
+
+        .profile-info-name {
+          background: var(--ace-head-bg);
+          color: var(--ace-link);
+        }
+
+        .profile-info-value {
+          color: var(--ace-text);
+        }
+      }
+
+      .btn-round {
+        background: transparent;
+        border-color: var(--ace-border);
+      }
+
+      .ace-dialog :deep(.ace-dialog-body) {
+        color: var(--ace-text);
+      }
+    }
   }
 </style>

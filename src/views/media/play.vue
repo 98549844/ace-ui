@@ -152,5 +152,17 @@
       font-size: 13px;
       background-color: rgb(209 91 71 / 85%);
     }
+
+    /* 暗色: 分割线与页头副标题原本是浅灰 */
+    body.ace-dark & {
+      .page-header {
+        border-bottom-color: var(--ace-border);
+
+        h1 small,
+        h1 .icon-double-angle {
+          color: var(--ace-text-weak);
+        }
+      }
+    }
   }
 </style>

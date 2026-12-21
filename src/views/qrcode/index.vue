@@ -166,5 +166,25 @@
     #barCodeContainer img {
       display: inline;
     }
+
+    /* 暗色: 分割线与表单文字原本是 light 配色 */
+    body.ace-dark & {
+      .page-header {
+        border-bottom-color: var(--ace-border);
+      }
+
+      #dataForm {
+        label {
+          color: var(--ace-text);
+        }
+
+        #dataInfo {
+          border-color: var(--ace-border);
+          /* 原生 input 的底色是 UA 默认白, 必须显式清掉 */
+          background: transparent;
+          color: var(--ace-text);
+        }
+      }
+    }
   }
 </style>

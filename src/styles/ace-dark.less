@@ -1,0 +1,14 @@
+/* 内容区暗色适配
+   壳层(侧栏/顶栏/tabs)由 naive-ui 主题自己变暗;
+   从旧 Thymeleaf 迁移来的页面样式是硬编码 light 配色, 这里在 body.ace-dark 下换成暗色变量,
+   light 模式完全不受影响(页面原有字面色值仍生效)。 */
+body.ace-dark {
+  --ace-text: rgba(255, 255, 255, 0.82);
+  --ace-text-strong: #fff;
+  --ace-text-weak: rgba(255, 255, 255, 0.5);
+  --ace-border: rgba(255, 255, 255, 0.14);
+  --ace-head-bg: #26262a;
+  --ace-surface: #18181c; /* 与 naive 暗色 cardColor 一致 */
+  --ace-hover: rgba(255, 255, 255, 0.06);
+  --ace-link: #70c0e8;
+}

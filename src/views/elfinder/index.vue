@@ -156,5 +156,23 @@
         background-color: #357ebd !important;
       }
     }
+
+    /* 暗色: well 卡片与说明文字原本是 light 配色 */
+    body.ace-dark & {
+      .error-well {
+        background: var(--ace-surface);
+        border-color: var(--ace-border);
+      }
+
+      .error-title,
+      .muted,
+      .tips li {
+        color: var(--ace-text-weak);
+      }
+
+      hr {
+        border-top-color: var(--ace-border);
+      }
+    }
   }
 </style>

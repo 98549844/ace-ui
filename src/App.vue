@@ -6,6 +6,7 @@
     :theme-overrides="getThemeOverrides"
     :date-locale="naiveDateLocale"
   >
+    <NGlobalStyle />
     <AppProvider>
       <RouterView />
     </AppProvider>
@@ -17,8 +18,9 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, onMounted, onUnmounted } from 'vue';
-  import { darkTheme } from 'naive-ui';
+  import { computed, onMounted, onUnmounted, watch, watchEffect } from 'vue';
+  import { darkTheme, NGlobalStyle } from 'naive-ui';
+  import { useStorage } from '@vueuse/core';
   import { LockScreen } from '@/components/Lockscreen';
   import { AppProvider } from '@/components/Application';
   import { useScreenLockStore } from '@/store/modules/screenLock.js';
@@ -99,6 +101,21 @@
 
   onUnmounted(() => {
     document.removeEventListener('mousedown', timekeeping);
+  });
+
+  // 主题记忆: 用 @vueuse/core 的 useStorage 落 localStorage, 刷新/重开浏览器后仍保持上次选择
+  const storedDarkTheme = useStorage('ace-dark-theme', designStore.darkTheme);
+  designStore.darkTheme = storedDarkTheme.value;
+  watch(
+    () => designStore.darkTheme,
+    (value) => {
+      storedDarkTheme.value = value;
+    }
+  );
+
+  // 内容区暗色: 迁移页里硬编码的 light 配色靠 body.ace-dark 统一换色(见 styles/ace-dark.less)
+  watchEffect(() => {
+    document.body.classList.toggle('ace-dark', designStore.darkTheme);
   });
 </script>
 

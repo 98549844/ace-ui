@@ -79,4 +79,38 @@
     color: #428bca;
     font-size: 14px;
   }
+
+  /* 暗色: 白底/深灰文字换成语义变量(见 styles/ace-dark.less), light 模式仍用上面的字面色值 */
+  body.ace-dark & {
+    .page-header {
+      border-bottom-color: var(--ace-border);
+
+      h1 {
+        small,
+        .ace-icon {
+          color: var(--ace-text-weak);
+        }
+      }
+    }
+
+    h3.text-info {
+      color: var(--ace-text);
+    }
+
+    .ace-table {
+      th,
+      td {
+        border-color: var(--ace-border);
+      }
+
+      th {
+        color: var(--ace-text);
+        background: var(--ace-head-bg);
+      }
+
+      tbody tr:hover td {
+        background: var(--ace-hover);
+      }
+    }
+  }
 }

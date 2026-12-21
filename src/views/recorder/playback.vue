@@ -341,6 +341,39 @@
       background: #c9302c;
     }
   }
+
+  /* 暗色: 自绘确认框的白底/浅灰条 */
+  body.ace-dark .ace-confirm-dialog {
+    background: var(--ace-surface);
+
+    .ace-confirm-header,
+    .ace-confirm-actions {
+      background: var(--ace-head-bg);
+    }
+
+    .ace-confirm-actions {
+      border-top-color: var(--ace-border);
+    }
+
+    .ace-confirm-title,
+    .ace-confirm-content {
+      color: var(--ace-text);
+    }
+
+    .ace-confirm-close {
+      color: var(--ace-text-weak);
+    }
+
+    .ace-confirm-btn {
+      color: var(--ace-text);
+      background: transparent;
+      border-color: var(--ace-border);
+
+      &:hover:not(:disabled) {
+        background: var(--ace-hover);
+      }
+    }
+  }
 </style>
 
 

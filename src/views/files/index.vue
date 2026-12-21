@@ -260,5 +260,35 @@
         color: #999;
       }
     }
+
+    /* 暗色: 卡片/表头/正文都是硬编码的 light 配色 */
+    body.ace-dark & {
+      .page-header {
+        border-bottom-color: var(--ace-border);
+
+        h1 small,
+        h1 .ace-icon {
+          color: var(--ace-text-weak);
+        }
+      }
+
+      .widget-box {
+        background: var(--ace-surface);
+        border-color: var(--ace-border);
+      }
+
+      .widget-header {
+        background: var(--ace-head-bg);
+        border-bottom-color: var(--ace-border);
+      }
+
+      .contents-col {
+        color: var(--ace-text);
+
+        .text-muted {
+          color: var(--ace-text-weak);
+        }
+      }
+    }
   }
 </style>

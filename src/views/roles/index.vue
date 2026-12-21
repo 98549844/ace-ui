@@ -846,6 +846,90 @@
       border-width: 4px;
       font-size: 13px;
     }
+
+    /* 暗色: 表格/widget 卡片/表单/操作条都是硬编码的 light 配色 */
+    body.ace-dark & {
+      color: var(--ace-text);
+
+      .page-header {
+        border-bottom-color: var(--ace-border);
+
+        h1 small,
+        .icon-double-angle {
+          color: var(--ace-text-weak);
+        }
+      }
+
+      .hr-24 {
+        border-top-color: var(--ace-border);
+      }
+
+      .table {
+        border-color: var(--ace-border);
+
+        th,
+        td {
+          border-color: var(--ace-border);
+        }
+
+        thead tr {
+          background: var(--ace-head-bg);
+        }
+
+        th {
+          border-bottom-color: var(--ace-border);
+          color: var(--ace-text);
+        }
+
+        td {
+          color: var(--ace-text);
+        }
+
+        tbody tr:hover > td {
+          background: var(--ace-hover);
+        }
+
+        .text-muted {
+          color: var(--ace-text-weak);
+        }
+      }
+
+      .widget-box {
+        background: var(--ace-surface);
+        border-color: var(--ace-border);
+      }
+
+      .widget-header {
+        background: var(--ace-head-bg);
+        border-bottom: 1px solid var(--ace-border);
+      }
+
+      .form-group {
+        .control-label {
+          color: var(--ace-text);
+        }
+
+        .control-input input {
+          background: transparent;
+          border-color: var(--ace-border);
+          color: var(--ace-text);
+
+          &::placeholder {
+            color: var(--ace-text-weak);
+          }
+        }
+      }
+
+      .form-checkboxes .ace-check .lbl::before {
+        background: var(--ace-head-bg);
+        border-color: var(--ace-border);
+      }
+
+      .form-actions {
+        background: var(--ace-head-bg);
+        border-top-color: var(--ace-border);
+      }
+    }
   }
 
   /* 权限弹窗内容 teleport 到 body，样式写在这里(非 scoped 见下) */
@@ -1169,5 +1253,82 @@
     display: flex;
     gap: 8px;
     justify-content: flex-end;
+  }
+
+  /* 暗色: 权限弹窗/确认框都 teleport 到 body, 只能写非 scoped 规则 */
+  body.ace-dark .ace-modal {
+    background: var(--ace-surface);
+    border-color: var(--ace-border);
+  }
+
+  body.ace-dark .ace-modal-body {
+    .ace-modal-form {
+      border-bottom-color: var(--ace-border);
+
+      .control-label {
+        color: var(--ace-text);
+      }
+
+      .control-input input {
+        background: transparent;
+        border-color: var(--ace-border);
+        color: var(--ace-text);
+      }
+    }
+
+    .table {
+      border-color: var(--ace-border);
+
+      th,
+      td {
+        border-color: var(--ace-border);
+        color: var(--ace-text);
+      }
+
+      thead th {
+        color: var(--ace-text);
+      }
+
+      thead tr {
+        background: var(--ace-head-bg);
+      }
+
+      tbody tr:nth-child(odd) > td {
+        background: var(--ace-head-bg);
+      }
+
+      tbody tr:hover > td {
+        background: var(--ace-hover);
+      }
+    }
+  }
+
+  body.ace-dark .ace-modal-footer {
+    background: var(--ace-head-bg);
+    border-top-color: var(--ace-border);
+
+    .btn.btn-close {
+      background: transparent;
+      border-color: var(--ace-border);
+      color: var(--ace-text);
+
+      &:hover {
+        background: var(--ace-hover);
+      }
+    }
+  }
+
+  body.ace-dark .ace-dialog {
+    .n-card-header {
+      border-bottom-color: var(--ace-border);
+    }
+
+    .n-card__footer {
+      border-top-color: var(--ace-border);
+    }
+  }
+
+  body.ace-dark .ace-dialog-body {
+    color: var(--ace-text);
   }
 </style>

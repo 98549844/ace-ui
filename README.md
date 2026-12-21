@@ -3,6 +3,10 @@
 > **ACE UI** — 本仓库是 [jekip/naive-ui-admin](https://github.com/jekip/naive-ui-admin) 的 fork，已改造为
 > Ace Application 的新前端（Vue3 + Naive UI + Vite）。上游原始说明保留在下方仅作参考，
 > 本仓库的实际实现与迁移进度见 `process.md`。
+>
+> **新增菜单页必读：[`docs/dark-mode.md`](./docs/dark-mode.md)** —— 亮色/暗色模式的适配约定。
+> naive 组件的暗色由 `n-config-provider` 自动处理，但从旧页迁移的手写 CSS 不会跟随，
+> 每个新页面都要按该文档补一份 `body.ace-dark` 覆盖。
 
 ## 🚀 简介
 
