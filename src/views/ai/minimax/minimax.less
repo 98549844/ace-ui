@@ -153,6 +153,25 @@
   color: var(--mm-text);
 }
 
+/* 工具开关 (联网): 与图标按钮同一套描边, 只是带文字 */
+.mm-tool-btn {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--mm-border);
+  background: var(--mm-panel);
+  color: var(--mm-text-soft);
+  font-size: 12px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.mm-tool-btn.is-on {
+  border-color: var(--mm-accent);
+  background: var(--mm-accent-soft);
+  color: var(--mm-accent);
+}
+
 /* ---------------- 消息区 ---------------- */
 .mm-body {
   flex: 1;

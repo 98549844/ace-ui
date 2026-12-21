@@ -14,6 +14,16 @@
               <option v-for="item in modelList" :key="item" :value="item">{{ item }}</option>
             </select>
             <button
+              v-if="capabilities.webSearch"
+              class="mm-tool-btn"
+              :class="{ 'is-on': webSearch }"
+              type="button"
+              :title="webSearch ? '联网搜索已开启 (每次请求 $0.01)' : '联网搜索已关闭'"
+              @click="webSearch = !webSearch"
+            >
+              联网
+            </button>
+            <button
               class="mm-icon-btn"
               type="button"
               :title="isDark ? '切换浅色' : '切换深色'"
@@ -404,6 +414,9 @@
   const streaming = ref(false);
   const currentModel = ref(DEFAULT_MODELS[0]);
   const modelList = ref<string[]>([...DEFAULT_MODELS]);
+  // 工具开关: 默认开, 后端返回的 capabilities 说了不算的能力会被隐藏
+  const webSearch = ref(true);
+  const capabilities = ref<{ webSearch: boolean }>({ webSearch: true });
   const imageDetail = ref<'low' | 'default' | 'high'>('default');
   const isDark = ref(false);
   const alertText = ref('');
@@ -910,6 +923,7 @@
         model: currentModel.value,
         history: payloadHistory,
         parts,
+        webSearch: webSearch.value,
         signal: controller.signal,
         onChunk(chunk: MiniMaxChunk) {
           if (chunk.reasoning) reply.reasoning += chunk.reasoning;
@@ -991,6 +1005,10 @@
         }
       }
       if (data.current) currentModel.value = data.current;
+      if (data.capabilities) {
+        capabilities.value = data.capabilities;
+        webSearch.value = data.capabilities.webSearch;
+      }
       if (data.configured === false) {
         setAlert('尚未配置 MiniMax API Key, 请设置环境变量 MINIMAX_API_KEY 后重启服务', {
           danger: true,

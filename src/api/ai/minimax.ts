@@ -17,6 +17,8 @@ export interface MiniMaxModels {
   current: string;
   /** 后端是否配置了 MINIMAX_API_KEY */
   configured: boolean;
+  /** 能力开关: 是否支持联网搜索 */
+  capabilities?: { webSearch: boolean };
 }
 
 /** 服务端解析出来的文档（PDF / Word / Excel / CSV / TXT） */
@@ -198,6 +200,8 @@ interface ChatParams {
   model: string;
   history: MiniMaxHistoryItem[];
   parts: MiniMaxPart[];
+  /** 是否启用联网搜索 (MiniMax 服务端工具) */
+  webSearch?: boolean;
   signal: AbortSignal;
   onChunk: (chunk: MiniMaxChunk) => void;
   onError: (message: string) => void;
@@ -205,9 +209,10 @@ interface ChatParams {
 
 /** POST 流式对话，返回的 Promise 在流结束时 resolve */
 export async function streamMiniMaxChat(params: ChatParams): Promise<void> {
-  const { message, model, history, parts, signal, onChunk, onError } = params;
+  const { message, model, history, parts, webSearch, signal, onChunk, onError } = params;
   const payload: Record<string, unknown> = { message, model, history };
   if (parts.length) payload.parts = parts;
+  if (typeof webSearch === 'boolean') payload.webSearch = webSearch;
 
   const response = await fetch(`${BASE}/chat`, {
     method: 'POST',
