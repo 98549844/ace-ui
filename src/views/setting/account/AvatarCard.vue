@@ -3,7 +3,7 @@
     <!-- 旧站 users/profile 左侧头像卡：profile-picture 白框 + ace-thumbnails 内框 + 蓝色姓名绶带 -->
     <div class="profile-picture">
       <div class="ace-thumbnail">
-        <img :src="avatarSrc" :alt="displayName" @click="pickFile" />
+        <img :src="avatarSrc" :alt="displayName" @click="pickFile" @error="broken = true" />
         <div class="tools">
           <a href="javascript:void(0);" title="向左旋转" @click="rotate('left')">
             <i class="ace-fa">&#xf0e2;</i>
@@ -35,7 +35,8 @@
   import { computed, ref } from 'vue';
   import { useMessage } from 'naive-ui';
   import { useUserStore } from '@/store/modules/user';
-  import defaultAvatar from '@/assets/images/default-avatar.jpg';
+  // 默认头像与旧站一致：后端 static/assets/images/avatars/user.jpg（public 下是同一份文件）
+  const defaultAvatar = '/assets/images/avatars/user.jpg';
 
   const message = useMessage();
   const userStore = useUserStore();

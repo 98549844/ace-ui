@@ -154,7 +154,9 @@
   import { useLocaleStore } from '@/store/modules/locale';
   import components from './components';
   import ProjectSetting from './ProjectSetting.vue';
-  import defaultAvatar from '@/assets/images/default-avatar.jpg'
+
+  // 默认头像与旧站一致：后端 static/assets/images/avatars/user.jpg（public 下是同一份文件）
+  const defaultAvatar = '/assets/images/avatars/user.jpg';
 
   export default defineComponent({
     name: 'PageHeader',
