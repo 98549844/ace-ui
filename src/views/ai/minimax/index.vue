@@ -23,17 +23,6 @@
             >
               联网
             </button>
-            <button
-              class="mm-icon-btn"
-              type="button"
-              :title="isDark ? '切换浅色' : '切换深色'"
-              @click="toggleTheme"
-            >
-              <n-icon :size="15">
-                <SunnyOutline v-if="isDark" />
-                <MoonOutline v-else />
-              </n-icon>
-            </button>
             <button class="mm-icon-btn" type="button" title="清空对话" @click="clearAll">
               <n-icon :size="15"><TrashOutline /></n-icon>
             </button>
@@ -324,10 +313,8 @@
     DocumentOutline,
     DocumentTextOutline,
     GridOutline,
-    MoonOutline,
     RefreshOutline,
     StopOutline,
-    SunnyOutline,
     TrashOutline,
     VideocamOutline,
   } from '@vicons/ionicons5';
@@ -344,6 +331,7 @@
     type MiniMaxPart,
     type MiniMaxVideo,
   } from '@/api/ai/minimax';
+  import { useDesignSettingStore } from '@/store/modules/designSetting';
 
   /** 待发送的图片（浏览器内读成 data URL） */
   interface PendingImage {
@@ -376,7 +364,6 @@
   const MAX_VIDEO_BYTES = 200 * 1024 * 1024;
   const ALLOWED_VIDEO_TYPES = ['mp4', 'avi', 'mov', 'mkv'];
   const VIDEO_FPS = 2;
-  const THEME_KEY = 'ace.minimax.theme';
   const DEFAULT_MODELS = ['MiniMax-M4', 'MiniMax-M3.1-Flash', 'MiniMax-M3'];
   const ACCEPT_TYPES =
     'image/png,image/jpeg,image/gif,image/webp,application/pdf,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,text/plain,.mp4,.avi,.mov,.mkv,video/*';
@@ -418,7 +405,9 @@
   const webSearch = ref(true);
   const capabilities = ref<{ webSearch: boolean }>({ webSearch: true });
   const imageDetail = ref<'low' | 'default' | 'high'>('default');
-  const isDark = ref(false);
+  // 明暗不做页面自己的开关, 统一跟随 Project config 的 Theme
+  const designStore = useDesignSettingStore();
+  const isDark = computed(() => designStore.darkTheme);
   const alertText = ref('');
   const alertDanger = ref(false);
   const dragOver = ref(false);
@@ -541,20 +530,6 @@
       scrollScheduled = false;
       scrollToBottom();
     });
-  }
-
-  // ---------------- 主题 ----------------
-  function applyTheme(dark: boolean) {
-    isDark.value = dark;
-    try {
-      localStorage.setItem(THEME_KEY, dark ? 'dark' : 'light');
-    } catch {
-      // 隐私模式下 localStorage 可能不可用
-    }
-  }
-
-  function toggleTheme() {
-    applyTheme(!isDark.value);
   }
 
   // ---------------- 渲染 ----------------
@@ -1020,11 +995,6 @@
   }
 
   onMounted(() => {
-    try {
-      isDark.value = localStorage.getItem(THEME_KEY) === 'dark';
-    } catch {
-      isDark.value = false;
-    }
     autoGrow();
     void loadModels();
     inputRef.value?.focus();
