@@ -66,13 +66,29 @@ export interface PreviewResult {
 export interface DeleteResult {
   deleted: number;
   failed: Array<{ path: string; code: string; message: string }>;
+  /** false = 进了回收站(可还原), true = 直接删掉 */
+  permanent?: boolean;
 }
 
-/** 复制/移动的结果：成功条数 + 失败明细（单条失败不影响其它条目） */
+/** 同名冲突：后端不再静默覆盖，冲突项原样返回给前端问用户 */
+export interface ConflictItem {
+  path: string;
+  target: string;
+  name: string;
+}
+
+/** 复制/移动的结果：成功条数 + 失败明细（单条失败不影响其它条目）+ 同名冲突 */
 export interface TransferResult {
   copied?: number;
   moved?: number;
   failed: Array<{ path: string; code: string; message: string }>;
+  conflicts: ConflictItem[];
+}
+
+/** 覆盖 / 保留两者 —— 不传就是遇到同名直接报冲突 */
+export interface TransferOptions {
+  overwrite?: boolean;
+  keepBoth?: boolean;
 }
 
 /**
@@ -83,13 +99,29 @@ export interface TransferResult {
  */
 const rawMeta = { cacheFor: 0, meta: { isTransformResponse: false, showError: false } } as const;
 
+/**
+ * rawMeta 关掉了解包，所以业务错误(409/ALREADY_EXISTS 等)会作为正常返回值回来。
+ * 统一在这里转成异常，页面就能用 try/catch 按业务语义处理 ——
+ * 否则"重命名撞名"会被当成成功，静默改错。
+ */
+async function guard<T>(request: Promise<T>): Promise<T> {
+  const data = await request;
+  if (data && typeof data === 'object' && typeof (data as { code?: unknown }).code === 'string') {
+    const payload = data as unknown as { code: string; message?: string };
+    const error = new Error(payload.message || payload.code) as Error & { code?: string };
+    error.code = payload.code;
+    throw error;
+  }
+  return data;
+}
+
 export function getMounts() {
-  return Alova.Get<RemoteMount[]>('/rest/net/files/mounts', { ...rawMeta });
+  return guard(Alova.Get<RemoteMount[]>('/rest/net/files/mounts', { ...rawMeta }));
 }
 
 /** 进入文件管理页先调这个：后端按 users.user_account 定位 挂载根/<account>，不存在自动建 */
 export function getCurrentUser(mount?: string) {
-  return Alova.Get<CurrentUser>('/rest/net/files/currentUser', { ...rawMeta, params: mount ? { mount } : {} });
+  return guard(Alova.Get<CurrentUser>('/rest/net/files/currentUser', { ...rawMeta, params: mount ? { mount } : {} }));
 }
 
 export function listFiles(params: {
@@ -99,23 +131,23 @@ export function listFiles(params: {
   pageSize?: number;
   keyword?: string;
 }) {
-  return Alova.Get<SftpPage>('/rest/net/files/list', { ...rawMeta, params });
+  return guard(Alova.Get<SftpPage>('/rest/net/files/list', { ...rawMeta, params }));
 }
 
 export function previewFile(params: { mount?: string; path: string; maxBytes?: number }) {
-  return Alova.Get<PreviewResult>('/rest/net/files/preview', { ...rawMeta, params });
+  return guard(Alova.Get<PreviewResult>('/rest/net/files/preview', { ...rawMeta, params }));
 }
 
 export function makeDirectory(params: { mount?: string; path: string }) {
-  return Alova.Post<{ success: boolean }>('/rest/net/files/mkdir', params, { ...rawMeta });
+  return guard(Alova.Post<{ success: boolean }>('/rest/net/files/mkdir', params, { ...rawMeta }));
 }
 
-export function renamePath(params: { mount?: string; from: string; to: string }) {
-  return Alova.Post<{ success: boolean }>('/rest/net/files/rename', params, { ...rawMeta });
+export function renamePath(params: { mount?: string; from: string; to: string } & TransferOptions) {
+  return guard(Alova.Post<{ success: boolean }>('/rest/net/files/rename', params, { ...rawMeta }));
 }
 
-export function deletePaths(params: { mount?: string; paths: string[] }) {
-  return Alova.Post<DeleteResult>('/rest/net/files/delete', params, { ...rawMeta });
+export function deletePaths(params: { mount?: string; paths: string[]; permanent?: boolean }) {
+  return guard(Alova.Post<DeleteResult>('/rest/net/files/delete', params, { ...rawMeta }));
 }
 
 export function uploadFile(file: File, params: { mount?: string; path: string; overwrite?: boolean }) {
@@ -124,7 +156,7 @@ export function uploadFile(file: File, params: { mount?: string; path: string; o
   if (params.mount) form.append('mount', params.mount);
   form.append('path', params.path);
   form.append('overwrite', String(params.overwrite ?? false));
-  return Alova.Post<SftpFileItem>('/rest/net/files/upload', form, { ...rawMeta });
+  return guard(Alova.Post<SftpFileItem>('/rest/net/files/upload', form, { ...rawMeta }));
 }
 
 /* ============================================================
@@ -193,121 +225,127 @@ export function finishUpload(params: {
   size: number;
   overwrite?: boolean;
 }) {
-  return Alova.Post<SftpFileItem>('/rest/net/files/finishUpload', { ...params }, { ...rawMeta });
+  return guard(Alova.Post<SftpFileItem>('/rest/net/files/finishUpload', { ...params }, { ...rawMeta }));
 }
 
 /** 放弃分片上传：删掉远端临时文件 */
 export function abortUpload(params: { mount?: string; path: string; fileName: string; uploadId: string }) {
-  return Alova.Post<{ aborted: boolean }>('/rest/net/files/abortUpload', { ...params }, { ...rawMeta });
+  return guard(Alova.Post<{ aborted: boolean }>('/rest/net/files/abortUpload', { ...params }, { ...rawMeta }));
 }
 
 /** 新建文件；content 省略就是空文件，overwrite 默认 false（同名返回 409） */export function createFile(params: { mount?: string; path: string; content?: string; overwrite?: boolean }) {
-  return Alova.Post<SftpFileItem>('/rest/net/files/createFile', params, { ...rawMeta });
+  return guard(Alova.Post<SftpFileItem>('/rest/net/files/createFile', params, { ...rawMeta }));
 }
 
 /** 保存文本编辑器的内容（覆盖写） */
 export function saveText(params: { mount?: string; path: string; content: string }) {
-  return Alova.Post<SftpFileItem>('/rest/net/files/saveText', params, { ...rawMeta });
+  return guard(Alova.Post<SftpFileItem>('/rest/net/files/saveText', params, { ...rawMeta }));
 }
 
 /** 复制到目录；同名且 overwrite=false 时后端自动改名成 name (1).ext */
-export function copyItems(params: { mount?: string; sources: string[]; targetDir: string; overwrite?: boolean }) {
-  return Alova.Post<TransferResult>('/rest/net/files/copy', params, { ...rawMeta });
+export function copyItems(params: { mount?: string; sources: string[]; targetDir: string } & TransferOptions) {
+  return guard(Alova.Post<TransferResult>('/rest/net/files/copy', params, { ...rawMeta }));
 }
 
 /** 移动到目录：剪贴板"剪切粘贴"与拖拽移动走这里 */
-export function moveItems(params: { mount?: string; sources: string[]; targetDir: string }) {
-  return Alova.Post<TransferResult>('/rest/net/files/move', params, { ...rawMeta });
+export function moveItems(params: { mount?: string; sources: string[]; targetDir: string } & TransferOptions) {
+  return guard(Alova.Post<TransferResult>('/rest/net/files/move', params, { ...rawMeta }));
 }
 
 /** 单个条目的属性，右键"属性/show info"用 */
 export function statPath(params: { mount?: string; path: string }) {
-  return Alova.Get<SftpFileItem>('/rest/net/files/stat', { ...rawMeta, params });
+  return guard(Alova.Get<SftpFileItem>('/rest/net/files/stat', { ...rawMeta, params }));
 }
 
-/** 从 Content-Disposition 里取文件名（后端已按 RFC 5987 给了 filename*） */
-function fileNameFromDisposition(header: string | null): string {
-  if (!header) return '';
-  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(header);
-  if (utf8?.[1]) {
-    try {
-      return decodeURIComponent(utf8[1]);
-    } catch {
-      return utf8[1];
-    }
-  }
-  const plain = /filename="?([^";]+)"?/i.exec(header);
-  return plain?.[1] ?? '';
+/** 递归搜索(后端限制 300 条/深度 6, 够用); 临时文件与回收站不会出现在结果里 */
+export function searchFiles(params: { mount?: string; path: string; keyword: string; limit?: number; maxDepth?: number }) {
+  return guard(Alova.Get<SftpFileItem[]>('/rest/net/files/search', { ...rawMeta, params }));
+}
+
+/** 回收站条目 */
+export interface TrashItem {
+  id: string;
+  name: string;
+  path: string;
+  deletedAt: number;
+  size: number;
+  directory: boolean;
+}
+
+export function listTrash(params: { mount?: string } = {}) {
+  return guard(Alova.Get<TrashItem[]>('/rest/net/files/trash', { ...rawMeta, params }));
+}
+
+export function restoreTrash(params: { mount?: string; ids: string[] }) {
+  return guard(
+    Alova.Post<{ restored: number; failed: Array<{ id: string; message: string }>; conflicts: ConflictItem[] }>(
+      '/rest/net/files/trash/restore',
+      params,
+      { ...rawMeta },
+    ),
+  );
+}
+
+export function emptyTrash(params: { mount?: string } = {}) {
+  return guard(Alova.Post<{ removed: number }>('/rest/net/files/trash/empty', params, { ...rawMeta }));
+}
+
+/** 换一张下载票据: 浏览器原生下载带不上 header, 票据放 URL 上, 15 分钟有效 */
+export function createTicket(paths: string[]) {
+  return Alova.Post<{ ticket: string; expiresIn: number }>('/rest/net/files/ticket', { paths }, { ...rawMeta });
+}
+
+function baseUrl() {
+  const { apiUrl, urlPrefix } = useGlobSetting();
+  return `${apiUrl}${urlPrefix}/rest/net/files`;
 }
 
 /**
- * 下载：走浏览器原生 fetch（后端要 satoken 请求头，a 标签带不上），拿到 blob 再触发保存。
- * 大文件会整块进内存，后续要断点/秒开再改成直链 + token 查询参数。
+ * 触发浏览器原生下载: 不再 fetch 成 blob。
+ * 好处: 流式落盘不吃内存、有大文件进度条、断点/续传交给浏览器, 后端 Range 也能用上。
  */
-export async function downloadFile(params: { mount?: string; path: string }) {
-  const { apiUrl, urlPrefix } = useGlobSetting();
-  const token = useUser().getToken;
-  const query = new URLSearchParams({ path: params.path });
-  if (params.mount) query.set('mount', params.mount);
-  const response = await fetch(`${apiUrl}${urlPrefix}/rest/net/files/download?${query.toString()}`, {
-    headers: token ? { satoken: token } : {},
-  });
-  if (!response.ok) {
-    throw new Error(`下载失败 (HTTP ${response.status})`);
-  }
-  const blob = await response.blob();
-  const name =
-    fileNameFromDisposition(response.headers.get('Content-Disposition')) ||
-    params.path.split('/').pop() ||
-    'download';
-  saveBlob(blob, name);
-  return name;
-}
-
-/**
- * 打包下载：目录递归 / 多选（文件+目录混合）都用它，后端边读边打 zip。
- */
-export async function downloadZip(params: { mount?: string; paths: string[] }) {
-  const { apiUrl, urlPrefix } = useGlobSetting();
-  const token = useUser().getToken;
-  const query = new URLSearchParams();
-  if (params.mount) query.set('mount', params.mount);
-  params.paths.forEach((path) => query.append('paths', path));
-  const response = await fetch(`${apiUrl}${urlPrefix}/rest/net/files/downloadZip?${query.toString()}`, {
-    headers: token ? { satoken: token } : {},
-  });
-  if (!response.ok) {
-    throw new Error(`打包下载失败 (HTTP ${response.status})`);
-  }
-  const blob = await response.blob();
-  const name = fileNameFromDisposition(response.headers.get('Content-Disposition')) || 'files.zip';
-  saveBlob(blob, name);
-  return name;
-}
-
-/**
- * 取一个可以直接放进 <n-image src> 的 blob URL（图片预览用）。
- * 调用方负责在不需要时 URL.revokeObjectURL。
- */
-export async function fetchBlobUrl(params: { mount?: string; path: string }) {
-  const { apiUrl, urlPrefix } = useGlobSetting();
-  const token = useUser().getToken;
-  const query = new URLSearchParams({ path: params.path });
-  if (params.mount) query.set('mount', params.mount);
-  const response = await fetch(`${apiUrl}${urlPrefix}/rest/net/files/download?${query.toString()}`, {
-    headers: token ? { satoken: token } : {},
-  });
-  if (!response.ok) {
-    throw new Error(`读取文件失败 (HTTP ${response.status})`);
-  }
-  return URL.createObjectURL(await response.blob());
-}
-
-function saveBlob(blob: Blob, name: string) {
-  const objectUrl = URL.createObjectURL(blob);
+function triggerDownload(url: string) {
   const anchor = document.createElement('a');
-  anchor.href = objectUrl;
-  anchor.download = name;
+  anchor.href = url;
+  anchor.rel = 'noopener';
+  // 不设 download 属性: 让浏览器按 Content-Disposition 的文件名保存(带中文也没问题)
+  document.body.appendChild(anchor);
   anchor.click();
-  URL.revokeObjectURL(objectUrl);
+  anchor.remove();
+}
+
+/** 下载单个文件(先换票据再交给浏览器) */
+export async function downloadFile(params: { mount?: string; path: string }) {
+  const { ticket } = await createTicket([params.path]);
+  const query = new URLSearchParams({ ticket });
+  if (params.mount) query.set('mount', params.mount);
+  triggerDownload(`${baseUrl()}/download?${query.toString()}`);
+  return params.path.split('/').pop() || 'download';
+}
+
+/** 打包下载: 目录递归 / 多选(文件+目录混合) */
+export async function downloadZip(params: { mount?: string; paths: string[] }) {
+  const { ticket } = await createTicket(params.paths);
+  const query = new URLSearchParams({ ticket });
+  if (params.mount) query.set('mount', params.mount);
+  triggerDownload(`${baseUrl()}/downloadZip?${query.toString()}`);
+  const name = params.paths.length === 1 ? `${params.paths[0].split('/').pop()}.zip` : `files-${params.paths.length}.zip`;
+  return name;
+}
+
+/**
+ * 取一个可以直接放进 <n-image src> 的地址(票据在 query 上)。
+ * 不再走 blob: 大图不会整块进内存, 也不会因为 revoke 时机踩浏览器差异。
+ * 注意票据 15 分钟过期, 过期后需要重新打开文件。
+ */
+export async function signedFileUrl(params: { mount?: string; path: string }) {
+  const { ticket } = await createTicket([params.path]);
+  const query = new URLSearchParams({ ticket });
+  if (params.mount) query.set('mount', params.mount);
+  return `${baseUrl()}/download?${query.toString()}`;
+}
+
+/** 分片上传断点: 远端临时文件已收到多少字节(没有就 0) */
+export function uploadStat(params: { mount?: string; path: string; fileName: string; uploadId: string }) {
+  return guard(Alova.Get<{ received: number }>('/rest/net/files/uploadStat', { ...rawMeta, params }));
 }
