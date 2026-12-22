@@ -105,9 +105,11 @@ export const Alova = createAlova({
       // 所以判定必须看 ok/code，而不是 HTTP 状态码。
       const ok = res.ok === true || res.code === ResultEnum.SUCCESS;
 
-      // 不进行任何处理，直接返回 data（用于需要直接取 code/message 的少数场景）
+      // 不进行任何处理，原样返回响应体：
+      // 用于返回「裸对象」的接口（如 /rest/net/files/** 既没有 ok 也没有 code），
+      // 这类响应体本身不是 RespResult，就不能拿 ok/code 去判定成败。
       if (method.meta?.isTransformResponse === false) {
-        return ok ? res.data : res;
+        return res;
       }
 
       // @ts-expect-error 全局挂载的 naive-ui discrete api

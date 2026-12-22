@@ -68,7 +68,20 @@ export interface DeleteResult {
   failed: Array<{ path: string; code: string; message: string }>;
 }
 
-const rawMeta = { isTransformResponse: false, cacheFor: 0 } as const;
+/** 复制/移动的结果：成功条数 + 失败明细（单条失败不影响其它条目） */
+export interface TransferResult {
+  copied?: number;
+  moved?: number;
+  failed: Array<{ path: string; code: string; message: string }>;
+}
+
+/**
+ * 裸对象契约：关掉统一解包(cacheFor 关掉内存缓存，文件操作后必须拿最新列表)。
+ * 注意这些自定义字段必须放在 meta 里 —— alova 只把 config.meta 透传给响应拦截器，
+ * 平铺在 config 顶层是取不到的。
+ * showError=false：错误提示由页面自己按业务语义出（比如"重名了"），避免全局再弹一条。
+ */
+const rawMeta = { cacheFor: 0, meta: { isTransformResponse: false, showError: false } } as const;
 
 export function getMounts() {
   return Alova.Get<RemoteMount[]>('/rest/net/files/mounts', { ...rawMeta });
@@ -114,6 +127,31 @@ export function uploadFile(file: File, params: { mount?: string; path: string; o
   return Alova.Post<SftpFileItem>('/rest/net/files/upload', form, { ...rawMeta });
 }
 
+/** 新建文件；content 省略就是空文件，overwrite 默认 false（同名返回 409） */
+export function createFile(params: { mount?: string; path: string; content?: string; overwrite?: boolean }) {
+  return Alova.Post<SftpFileItem>('/rest/net/files/createFile', params, { ...rawMeta });
+}
+
+/** 保存文本编辑器的内容（覆盖写） */
+export function saveText(params: { mount?: string; path: string; content: string }) {
+  return Alova.Post<SftpFileItem>('/rest/net/files/saveText', params, { ...rawMeta });
+}
+
+/** 复制到目录；同名且 overwrite=false 时后端自动改名成 name (1).ext */
+export function copyItems(params: { mount?: string; sources: string[]; targetDir: string; overwrite?: boolean }) {
+  return Alova.Post<TransferResult>('/rest/net/files/copy', params, { ...rawMeta });
+}
+
+/** 移动到目录：剪贴板"剪切粘贴"与拖拽移动走这里 */
+export function moveItems(params: { mount?: string; sources: string[]; targetDir: string }) {
+  return Alova.Post<TransferResult>('/rest/net/files/move', params, { ...rawMeta });
+}
+
+/** 单个条目的属性，右键"属性/show info"用 */
+export function statPath(params: { mount?: string; path: string }) {
+  return Alova.Get<SftpFileItem>('/rest/net/files/stat', { ...rawMeta, params });
+}
+
 /** 从 Content-Disposition 里取文件名（后端已按 RFC 5987 给了 filename*） */
 function fileNameFromDisposition(header: string | null): string {
   if (!header) return '';
@@ -149,11 +187,54 @@ export async function downloadFile(params: { mount?: string; path: string }) {
     fileNameFromDisposition(response.headers.get('Content-Disposition')) ||
     params.path.split('/').pop() ||
     'download';
+  saveBlob(blob, name);
+  return name;
+}
+
+/**
+ * 打包下载：目录递归 / 多选（文件+目录混合）都用它，后端边读边打 zip。
+ */
+export async function downloadZip(params: { mount?: string; paths: string[] }) {
+  const { apiUrl, urlPrefix } = useGlobSetting();
+  const token = useUser().getToken;
+  const query = new URLSearchParams();
+  if (params.mount) query.set('mount', params.mount);
+  params.paths.forEach((path) => query.append('paths', path));
+  const response = await fetch(`${apiUrl}${urlPrefix}/rest/net/files/downloadZip?${query.toString()}`, {
+    headers: token ? { satoken: token } : {},
+  });
+  if (!response.ok) {
+    throw new Error(`打包下载失败 (HTTP ${response.status})`);
+  }
+  const blob = await response.blob();
+  const name = fileNameFromDisposition(response.headers.get('Content-Disposition')) || 'files.zip';
+  saveBlob(blob, name);
+  return name;
+}
+
+/**
+ * 取一个可以直接放进 <n-image src> 的 blob URL（图片预览用）。
+ * 调用方负责在不需要时 URL.revokeObjectURL。
+ */
+export async function fetchBlobUrl(params: { mount?: string; path: string }) {
+  const { apiUrl, urlPrefix } = useGlobSetting();
+  const token = useUser().getToken;
+  const query = new URLSearchParams({ path: params.path });
+  if (params.mount) query.set('mount', params.mount);
+  const response = await fetch(`${apiUrl}${urlPrefix}/rest/net/files/download?${query.toString()}`, {
+    headers: token ? { satoken: token } : {},
+  });
+  if (!response.ok) {
+    throw new Error(`读取文件失败 (HTTP ${response.status})`);
+  }
+  return URL.createObjectURL(await response.blob());
+}
+
+function saveBlob(blob: Blob, name: string) {
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = objectUrl;
   anchor.download = name;
   anchor.click();
   URL.revokeObjectURL(objectUrl);
-  return name;
 }
