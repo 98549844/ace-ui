@@ -3,7 +3,7 @@ import { Layout } from '@/router/constant';
 import { aceIcon } from '@/utils/aceIcon';
 
 /**
- * 旧 Ace 的「Files 未开发完」菜单项（nav-list.html: /ace/files.html）。
+ * 旧 Ace 的「Files」菜单项（nav-list.html: /ace/files.html）。
  * 原页是静态演示：左边一棵假目录树，右边两份列表，没有后端逻辑。
  */
 const routes: Array<RouteRecordRaw> = [

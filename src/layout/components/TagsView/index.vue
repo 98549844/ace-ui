@@ -264,6 +264,13 @@
         }
       });
 
+      // 路由被删掉之后，localStorage 里还会留着旧标签页（标题会显示成 route.xxx 这种原始 key），
+      // 恢复时按现有路由表过滤一遍，全部失效就退回当前页。
+      cacheRoutes = cacheRoutes.filter((cacheRoute) =>
+        routes.some((route) => route.path === cacheRoute.path)
+      );
+      if (!cacheRoutes.length) cacheRoutes = [simpleRoute];
+
       // 初始化标签页
       tabsViewStore.initTabs(cacheRoutes);
 

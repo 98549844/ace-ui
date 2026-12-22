@@ -127,8 +127,81 @@ export function uploadFile(file: File, params: { mount?: string; path: string; o
   return Alova.Post<SftpFileItem>('/rest/net/files/upload', form, { ...rawMeta });
 }
 
-/** 新建文件；content 省略就是空文件，overwrite 默认 false（同名返回 409） */
-export function createFile(params: { mount?: string; path: string; content?: string; overwrite?: boolean }) {
+/* ============================================================
+ *  分片上传（大文件）：4MB 一片，顺序送，最后 finish 合并
+ *  用 XHR 而不是 alova：只有 XHR 的 upload.onprogress 能给出每片的上传进度
+ * ============================================================ */
+
+export interface ChunkUploadParams {
+  mount?: string;
+  /** 目标目录 */
+  path: string;
+  fileName: string;
+  /** 一次上传的标识，别用中文/斜杠：后端会把它拼进临时文件名 */
+  uploadId: string;
+  index: number;
+  chunk: Blob;
+  onProgress?: (loadedBytes: number) => void;
+}
+
+function errorMessageOf(text: string, fallback: string) {
+  try {
+    const parsed = JSON.parse(text) as { message?: string; code?: string };
+    return parsed.message ? `${parsed.message}` : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function uploadChunk(params: ChunkUploadParams) {
+  const { apiUrl, urlPrefix } = useGlobSetting();
+  const token = useUser().getToken;
+  const form = new FormData();
+  form.append('fileName', params.fileName);
+  form.append('uploadId', params.uploadId);
+  form.append('index', String(params.index));
+  form.append('path', params.path);
+  if (params.mount) form.append('mount', params.mount);
+  form.append('chunk', params.chunk, `${params.uploadId}-${params.index}.part`);
+  return new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${apiUrl}${urlPrefix}/rest/net/files/uploadChunk`);
+    if (token) xhr.setRequestHeader('satoken', token);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) params.onProgress?.(event.loaded);
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        params.onProgress?.(params.chunk.size);
+        resolve();
+        return;
+      }
+      reject(new Error(errorMessageOf(xhr.responseText, `分片上传失败 (HTTP ${xhr.status})`)));
+    };
+    xhr.onerror = () => reject(new Error('分片上传失败: 网络错误'));
+    xhr.onabort = () => reject(new Error('分片上传已取消'));
+    xhr.send(form);
+  });
+}
+
+/** 合并分片：后端校验总大小后改名成正式文件 */
+export function finishUpload(params: {
+  mount?: string;
+  path: string;
+  fileName: string;
+  uploadId: string;
+  size: number;
+  overwrite?: boolean;
+}) {
+  return Alova.Post<SftpFileItem>('/rest/net/files/finishUpload', { ...params }, { ...rawMeta });
+}
+
+/** 放弃分片上传：删掉远端临时文件 */
+export function abortUpload(params: { mount?: string; path: string; fileName: string; uploadId: string }) {
+  return Alova.Post<{ aborted: boolean }>('/rest/net/files/abortUpload', { ...params }, { ...rawMeta });
+}
+
+/** 新建文件；content 省略就是空文件，overwrite 默认 false（同名返回 409） */export function createFile(params: { mount?: string; path: string; content?: string; overwrite?: boolean }) {
   return Alova.Post<SftpFileItem>('/rest/net/files/createFile', params, { ...rawMeta });
 }
 
