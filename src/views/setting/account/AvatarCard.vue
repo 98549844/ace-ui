@@ -35,6 +35,7 @@
   import { computed, ref } from 'vue';
   import { useMessage } from 'naive-ui';
   import { useUserStore } from '@/store/modules/user';
+  import { rotateUserAvatar, uploadUserAvatar } from '@/api/users';
   // 默认头像与旧站一致：后端 static/assets/images/avatars/user.jpg（public 下是同一份文件）
   const defaultAvatar = '/assets/images/avatars/user.jpg';
 
@@ -60,26 +61,23 @@
   }
 
   /**
-   * 旧站头像旋转: GET /ace/users/avatar/rotate/{left|right}/{avatarFileName}，
-   * 后端会把原图、avatar、icon 三份一起转 90° 并换新文件名，转完再拉一次 admin_info。
+   * 头像旋转: GET /naive/users/profile/{userId}/avatar/rotate/{left|right}。
+   * 后端只转 512 母版, 再重派生 200/64/32 三档, 转完拉一次 admin_info 让顶栏一起更新。
    */
   async function rotate(direction: 'left' | 'right') {
     if (uploading.value || rotating.value) return;
-    // avatar 是 /ace/users/avatar/get/garlam-icon-xxx.jpg，先取文件名再拆账号和 uuid
-    const fileName = (userStore.getAvatar || '').split('/').pop() || '';
-    const match = /^(.*)-(?:icon|avatar)-([0-9a-f]{6,})/i.exec(fileName);
-    if (!match) {
+    const userId = userStore.getUserInfo?.userId;
+    if (!userId) {
+      message.warning('会话信息不完整，请重新登录');
+      return;
+    }
+    if (!userStore.getAvatar) {
       message.warning('还没有上传头像，无法旋转');
       return;
     }
-    const avatarFileName = `${match[1]}-avatar-${match[2]}`;
     rotating.value = true;
     try {
-      const response = await fetch(`/ace/users/avatar/rotate/${direction}/${avatarFileName}`, {
-        headers: { satoken: userStore.getToken },
-        credentials: 'same-origin',
-      });
-      if (!response.ok) throw new Error(`rotate -> HTTP ${response.status}`);
+      await rotateUserAvatar(userId, direction);
       await refreshUserAvatar();
       broken.value = false;
     } catch {
@@ -103,17 +101,14 @@
       return;
     }
 
-    const formData = new FormData();
-    formData.append('files', file);
+    const userId = userStore.getUserInfo?.userId;
+    if (!userId) {
+      message.error('会话信息不完整，请重新登录');
+      return;
+    }
     uploading.value = true;
     try {
-      const response = await fetch('/ace/users/avatar/uploads.html', {
-        method: 'POST',
-        headers: { satoken: userStore.getToken },
-        credentials: 'same-origin',
-        body: formData,
-      });
-      if (!response.ok) throw new Error(`upload -> HTTP ${response.status}`);
+      await uploadUserAvatar(userId, file);
       await refreshUserAvatar();
       broken.value = false;
       message.success('头像已更新');

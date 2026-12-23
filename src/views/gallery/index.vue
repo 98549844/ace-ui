@@ -115,7 +115,12 @@
     <div class="gallery-body">
       <!-- 旧页 colorbox 有左右箭头/键盘切换；naive 的 ImageGroup 原生就带箭嘴和 ←→ 键，
            所以整面图墙放进一个 group，点任意缩略图即可前后浏览 -->
-      <n-image-group :show-toolbar="true">
+      <!-- v-model:current 让工具栏里的下载按钮知道"现在预览的是哪一张" -->
+      <n-image-group
+        v-model:current="previewIndex"
+        :show-toolbar="true"
+        :render-toolbar="renderPreviewToolbar"
+      >
         <ul class="ace-thumbnails">
           <li
             v-for="img in images"
@@ -214,7 +219,7 @@
 </template>
 
 <script lang="ts" setup>
-  import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+  import { computed, h, onBeforeUnmount, onMounted, ref, type Component, type VNode } from 'vue';
   import {
     NButton,
     NCheckbox,
@@ -247,6 +252,7 @@
     type GalleryItem,
   } from '@/api/gallery';
   import { randomHexId } from '@/utils/secureContext';
+  import { triggerDownload } from '@/utils/domUtils';
 
   defineOptions({ name: 'GalleryPage' });
 
@@ -431,6 +437,61 @@
   function downloadUrl(img: GalleryItem) {
     const query = new URLSearchParams({ name: img.name, owner: img.owner, token: token.value || '' });
     return `/naive/gallery/download?${query.toString()}`;
+  }
+
+  /* ============================ 预览工具栏 ============================ */
+
+  /** 当前预览的索引(由 n-image-group 的 v-model:current 维护) */
+  const previewIndex = ref(0);
+  const previewedImage = computed<GalleryItem | undefined>(() => images.value[previewIndex.value]);
+
+  /** 直接触发浏览器下载(后端 /naive/gallery/download 回 Content-Disposition: attachment, 文件名由它决定) */
+  function downloadCurrent() {
+    const current = previewedImage.value;
+    if (current) triggerDownload(downloadUrl(current));
+  }
+
+  /**
+   * 图标一律用 naive 自己提供的那个(nodes.download: 同一个 base-icon + Download svg + tooltip),
+   * 不重绘。只把它的 onClick 换成"真下载" —— naive 默认是把 preview-src 在新标签打开。
+   * 用 h 重建而不是 cloneVNode: cloneVNode 会 mergeProps, 两个 onClick 都会触发(既下载又开新标签)。
+   */
+  function withClick(node: VNode, handler: () => void): VNode {
+    const onClick = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      handler();
+    };
+    // showToolbarTooltip 关闭时 naive 直接返回 Icon vnode(带 props.onClick); 开启时返回 Tooltip vnode(trigger slot)
+    const slots = node.children as { trigger?: () => VNode | VNode[] } | null;
+    if (slots && typeof slots === 'object' && typeof slots.trigger === 'function') {
+      const originalTrigger = slots.trigger;
+      return h(node.type as never, node.props, {
+        ...slots,
+        trigger: () => {
+          const inner = originalTrigger();
+          const list = Array.isArray(inner) ? inner : [inner];
+          // 必须透传 children(图标 svg 在 slot 里), 否则重建出来是个空壳, 图标直接消失
+          return list.map((item) => h(item.type as Component, { ...item.props, onClick }, item.children as never));
+        },
+      });
+    }
+    return h(node.type as Component, { ...node.props, onClick }, node.children as never);
+  }
+
+  /** 工具栏顺序与节点全部沿用 naive 原生, 仅 download 换点击行为 */
+  function renderPreviewToolbar({ nodes }: { nodes: Record<string, VNode> }) {
+    return [
+      nodes.prev,
+      nodes.next,
+      nodes.rotateCounterclockwise,
+      nodes.rotateClockwise,
+      nodes.resizeToOriginalSize,
+      nodes.zoomOut,
+      nodes.zoomIn,
+      withClick(nodes.download, downloadCurrent),
+      nodes.close,
+    ];
   }
 
   async function loadPage(reset = false) {

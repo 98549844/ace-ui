@@ -1,6 +1,7 @@
 import { Alova } from '@/utils/http/alova/index';
 import { useUser } from '@/store/modules/user';
 import { useGlobSetting } from '@/hooks/setting';
+import { triggerDownload } from '@/utils/domUtils';
 
 /**
  * 网络文件管理（后端 `NetFilesRestController`，/rest/net/files/*，当前实现是 SFTP）。
@@ -293,20 +294,6 @@ function baseUrl() {
   return `${apiUrl}${urlPrefix}/rest/net/files`;
 }
 
-/**
- * 触发浏览器原生下载: 不再 fetch 成 blob。
- * 好处: 流式落盘不吃内存、有大文件进度条、断点/续传交给浏览器, 后端 Range 也能用上。
- */
-function triggerDownload(url: string) {
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.rel = 'noopener';
-  // 不设 download 属性: 让浏览器按 Content-Disposition 的文件名保存(带中文也没问题)
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-}
-
 /** 下载单个文件(先换票据再交给浏览器) */
 export async function downloadFile(params: { mount?: string; path: string }) {
   const { ticket } = await createTicket([params.path]);
@@ -324,6 +311,26 @@ export async function downloadZip(params: { mount?: string; paths: string[] }) {
   triggerDownload(`${baseUrl()}/downloadZip?${query.toString()}`);
   const name = params.paths.length === 1 ? `${params.paths[0].split('/').pop()}.zip` : `files-${params.paths.length}.zip`;
   return name;
+}
+
+/**
+ * 批量换一张"缩略图票据", 覆盖一组路径。
+ * 一个目录只 POST 一次, 不必每张图各换一次票。
+ */
+export async function thumbTicket(paths: string[]) {
+  const { ticket } = await createTicket(paths);
+  return ticket;
+}
+
+/**
+ * 缩略图地址: 直接放进 <img src>, 后端即时生成(不落盘)。
+ * w 只接受 96/160/200/400(后端会夹到最近一档); 生成不出来时后端返回 4xx,
+ * 由前端回落到文件图标。
+ */
+export function thumbUrl(params: { mount?: string; path: string; ticket: string; width?: number }) {
+  const query = new URLSearchParams({ ticket: params.ticket, path: params.path, w: String(params.width ?? 200) });
+  if (params.mount) query.set('mount', params.mount);
+  return `${baseUrl()}/thumb?${query.toString()}`;
 }
 
 /**

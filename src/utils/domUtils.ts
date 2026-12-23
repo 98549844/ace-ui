@@ -163,3 +163,16 @@ export function once(el: HTMLElement, event: string, fn: EventListener): void {
   };
   on(el, event, listener);
 }
+
+/**
+ * 触发浏览器原生下载: 不 fetch 成 blob(流式落盘、有进度、可续传),
+ * 也不设 download 属性 —— 文件名交给后端的 Content-Disposition(中文文件名也不会乱码)。
+ */
+export function triggerDownload(url: string) {
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.rel = 'noopener';
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+}

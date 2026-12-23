@@ -102,17 +102,18 @@ export function updateUsername(userAccount: string, username: string) {
 
 /* ---------------- 个人资料页（旧 ace/modules/users/profile.html） ---------------- */
 
-/** 头像文件：原图 / avatar / icon 三条同一账号前缀，页面只按 -avatar- 渲染 */
-export interface AvatarFile {
-  fileName: string;
-  ext?: string;
-}
-
+/**
+ * 头像：不再是"三条文件记录", 而是每账号固定一组文件 + URL。
+ * URL 形如 /api/avatar/<account>?size=200&v=<mtime>, 版本号变了就是换了头像。
+ */
 export interface UserProfileResult {
   user: UserRow;
   roles: RoleItem[];
-  avatars: AvatarFile[];
+  /** 200px 头像 URL; 没上传过头像时为空串 */
+  avatar: string;
+  /** 32px 顶栏小图 URL */
   icon: string;
+  hasAvatar: boolean;
   self: boolean;
   canEditAvatar: boolean;
 }
@@ -129,17 +130,17 @@ export function uploadUserAvatar(userId: number, file: File) {
   return Alova.Post<UserProfileResult>(`/naive/users/profile/${userId}/avatar`, form);
 }
 
-/** 旋转头像，fileName 形如 account-avatar-<uuid> */
-export function rotateUserAvatar(userId: number, direction: 'left' | 'right', fileName: string) {
-  return Alova.Get<UserProfileResult>(
-    `/naive/users/profile/${userId}/avatar/rotate/${direction}/${fileName}`,
-    { cacheFor: 0 }
-  );
+/** 旋转头像：只转母版再重派生三档，不再需要文件名 */
+export function rotateUserAvatar(userId: number, direction: 'left' | 'right') {
+  return Alova.Get<UserProfileResult>(`/naive/users/profile/${userId}/avatar/rotate/${direction}`, {
+    cacheFor: 0,
+  });
 }
 
-/** 头像图片地址：二进制流走旧站出口（sa-token cookie 鉴权，失败回落到默认头像） */
-export function avatarImageUrl(fileName: string, ext?: string) {
-  // 库里的 fileName 不含扩展名, 后端按完整文件名找文件, 少了 .jpg 会拿不到图
-  const name = ext && !fileName.endsWith(ext) ? `${fileName}${ext}` : fileName;
-  return `/ace/users/avatar/get/${name}`;
+/**
+ * 头像地址（公开读，不需要 token）: /api/avatar/<account>?size=<32|64|200>
+ * 后端会在 URL 尾部带 mtime 版本号, 所以换头像后浏览器不会拿到旧缓存。
+ */
+export function avatarImageUrl(account: string, size: 32 | 64 | 200 = 200) {
+  return `/api/avatar/${encodeURIComponent(account)}?size=${size}`;
 }

@@ -265,9 +265,7 @@
   import { computed, onMounted, ref } from 'vue';
   import { useRoute } from 'vue-router';
   import {
-    type AvatarFile,
     type UserProfileResult,
-    avatarImageUrl,
     getUserProfile,
     rotateUserAvatar,
     uploadUserAvatar,
@@ -330,20 +328,12 @@
 
   const DEFAULT_AVATAR = '/assets/images/avatars/user.jpg';
   const fileInput = ref<HTMLInputElement | null>(null);
-  /** 上传/旋转后文件名会变，用本地覆盖避免整页重载 */
-  const avatarOverride = ref<AvatarFile | null>(null);
 
-  const avatarFile = computed<AvatarFile | null>(() => {
-    if (avatarOverride.value) return avatarOverride.value;
-    const list = profile.value?.avatars || [];
-    // 一个账号名下有三条（原图 / avatar / icon），左栏大图只认 avatar
-    return list.find((f) => f.fileName.includes('-avatar-')) || null;
-  });
-
+  /** 头像 URL 由后端给（形如 /api/avatar/<account>?size=200&v=<mtime>），换头像后 v 变即自动刷新 */
   const avatarFailed = ref(false);
   const avatarUrl = computed(() => {
-    if (avatarFailed.value || !avatarFile.value) return DEFAULT_AVATAR;
-    return avatarImageUrl(avatarFile.value.fileName, avatarFile.value.ext);
+    if (avatarFailed.value || !profile.value?.avatar) return DEFAULT_AVATAR;
+    return profile.value.avatar;
   });
 
   function onAvatarError() {
@@ -361,8 +351,9 @@
    * 旧文件已被删掉。这里把新 icon 写回 store，否则顶栏要等刷新页面才恢复。
    */
   function syncHeaderAvatar(payload: UserProfileResult) {
+    // icon 已经是完整 URL(32px, 带版本号), 直接塞 store 即可
     if (payload?.icon) {
-      userStore.setAvatar(avatarImageUrl(payload.icon));
+      userStore.setAvatar(payload.icon);
     }
   }
 
@@ -373,7 +364,6 @@
     try {
       loading.value = true;
       profile.value = await uploadUserAvatar(userId.value, file);
-      avatarOverride.value = null;
       avatarFailed.value = false;
       syncHeaderAvatar(profile.value);
     } catch (err: any) {
@@ -385,12 +375,13 @@
   }
 
   async function rotate(direction: 'left' | 'right') {
-    const target = avatarFile.value;
-    if (!target) return;
+    if (!profile.value?.hasAvatar) {
+      alertDialog('Rotate failed', '还没有上传头像，无法旋转');
+      return;
+    }
     try {
       loading.value = true;
-      profile.value = await rotateUserAvatar(userId.value, direction, target.fileName);
-      avatarOverride.value = null;
+      profile.value = await rotateUserAvatar(userId.value, direction);
       avatarFailed.value = false;
       syncHeaderAvatar(profile.value);
     } catch (err: any) {

@@ -385,7 +385,19 @@
                     @update:checked="(checked: boolean) => toggleSelect(item, checked)"
                     @click.stop
                   />
+                  <!-- 图片: 显示后端即时生成的缩略图; 还没换到票/生成失败就回落成文件图标 -->
+                  <img
+                    v-if="thumbUrls[item.remotePath]"
+                    class="grid-thumb"
+                    :src="thumbUrls[item.remotePath]"
+                    loading="lazy"
+                    decoding="async"
+                    fetchpriority="low"
+                    alt=""
+                    @error="dropThumb(item.remotePath)"
+                  />
                   <n-icon
+                    v-else
                     :size="40"
                     :component="item.directory ? Folder : fileIcon(item)"
                     :color="item.directory ? dirColor(item.fileName) : undefined"
@@ -1264,6 +1276,8 @@
   function toggleView() {
     viewMode.value = viewMode.value === 'grid' ? 'list' : 'grid';
     localStorage.setItem(VIEW_KEY, viewMode.value);
+    // 切到网格才需要缩略图: 列表视图省掉这批换票请求
+    if (viewMode.value === 'grid') void hydrateThumbs(items.value);
   }
 
   function handleSortSelect(key: string) {
@@ -1623,6 +1637,8 @@
     // 换目录时先把上一目录的内容清掉、标记成"未加载"，避免短暂显示旧数据/空态
     if (nextPath !== currentPath.value) {
       items.value = [];
+      thumbUrls.value = {};
+      thumbFailed.value.clear();
       listLoaded.value = false;
     }
     currentPath.value = nextPath;
@@ -1638,6 +1654,7 @@
       if (reqId !== listReqId) return; // 已经切到别的目录了, 这次的结果丢掉
       items.value = sortEntries(page.items ?? []);
       listLoaded.value = true;
+      void hydrateThumbs(items.value);
       hasMore.value = !!page.hasMore;
       if (page.hasMore) {
         message.warning(`该目录文件较多，先列出前 ${items.value.length} 项，可点「加载更多」`);
@@ -1647,6 +1664,48 @@
       message.error((error as Error).message || '读取目录失败');
     } finally {
       if (reqId === listReqId) listLoading.value = false;
+    }
+  }
+
+  /* ---------- 网格缩略图 ----------
+   * 方案: 后端读取时即时生成(不落盘), 前端只负责"换一张覆盖整屏图片的票据"再把地址塞进 <img>。
+   * 一次目录 = 一次 POST(票据是批量的), 不逐张发票。
+   * 用 remotePath 当 key: 换目录/刷新后旧地址自然对不上, 不需要手动失效。
+   */
+  const thumbUrls = ref<Record<string, string>>({});
+  /** 已经换过票但生成失败的路径: 不再重试, 直接显示图标 */
+  const thumbFailed = ref<Set<string>>(new Set());
+  /** 一屏最多几十张, 分块避免 URL 过长 */
+  const THUMB_TICKET_CHUNK = 30;
+  const THUMB_WIDTH = 160; // 86px 显示宽, 2x DPR 也够清晰; 再大只是白传字节
+
+  function dropThumb(path: string) {
+    const next = { ...thumbUrls.value };
+    delete next[path];
+    thumbUrls.value = next;
+    thumbFailed.value.add(path);
+  }
+
+  /** 给当前列表里的图片补缩略图地址(已有的跳过) */
+  async function hydrateThumbs(list: SftpFileItem[]) {
+    const pending = list
+      .filter((item) => !item.directory && isImageFile(item))
+      .map((item) => item.remotePath)
+      .filter((path) => !thumbUrls.value[path] && !thumbFailed.value.has(path));
+    if (!pending.length) return;
+    if (viewMode.value !== 'grid') return; // 列表视图不显示缩略图, 不白换票
+    const mount = mountName.value || undefined;
+    for (let i = 0; i < pending.length; i += THUMB_TICKET_CHUNK) {
+      const chunk = pending.slice(i, i + THUMB_TICKET_CHUNK);
+      try {
+        const ticket = await netFiles.thumbTicket(chunk);
+        const next = { ...thumbUrls.value };
+        for (const path of chunk) next[path] = netFiles.thumbUrl({ mount, path, ticket, width: THUMB_WIDTH });
+        thumbUrls.value = next;
+      } catch {
+        // 换票失败(未登录/断网)就把这批标成失败, 别每渲染一次重试一遍
+        for (const path of chunk) thumbFailed.value.add(path);
+      }
     }
   }
 
@@ -1669,6 +1728,7 @@
       if (reqId !== listReqId) return;
       items.value = sortEntries([...items.value, ...(page.items ?? [])]);
       hasMore.value = !!page.hasMore;
+      void hydrateThumbs(items.value);
     } catch (error) {
       message.error((error as Error).message || '加载更多失败');
     } finally {
@@ -3623,6 +3683,15 @@
         position: absolute;
         top: 4px;
         left: 4px;
+      }
+
+      /* 缩略图: 86px 宽(96px 格子减左右 padding), 4:3 裁切, 标题和大小位置保持不动 */
+      .grid-thumb {
+        width: 86px;
+        height: 60px;
+        object-fit: cover;
+        border-radius: 4px;
+        background-color: var(--n-merged-color-hover, rgba(128, 128, 128, 0.08));
       }
 
       .grid-name {
