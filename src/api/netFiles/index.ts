@@ -40,14 +40,6 @@ export interface SftpPage {
   hasMore: boolean;
 }
 
-/** 挂载点 */
-export interface RemoteMount {
-  name: string;
-  rootDir: string;
-  default: boolean;
-  liveSessions: number;
-}
-
 /** 当前用户的根目录（后端首次访问时自动创建） */
 export interface CurrentUser {
   mount: string;
@@ -113,10 +105,6 @@ async function guard<T>(request: Promise<T>): Promise<T> {
     throw error;
   }
   return data;
-}
-
-export function getMounts() {
-  return guard(Alova.Get<RemoteMount[]>('/rest/net/files/mounts', { ...rawMeta }));
 }
 
 /** 进入文件管理页先调这个：后端按 users.user_account 定位 挂载根/<account>，不存在自动建 */
@@ -228,12 +216,8 @@ export function finishUpload(params: {
   return guard(Alova.Post<SftpFileItem>('/rest/net/files/finishUpload', { ...params }, { ...rawMeta }));
 }
 
-/** 放弃分片上传：删掉远端临时文件 */
-export function abortUpload(params: { mount?: string; path: string; fileName: string; uploadId: string }) {
-  return guard(Alova.Post<{ aborted: boolean }>('/rest/net/files/abortUpload', { ...params }, { ...rawMeta }));
-}
-
-/** 新建文件；content 省略就是空文件，overwrite 默认 false（同名返回 409） */export function createFile(params: { mount?: string; path: string; content?: string; overwrite?: boolean }) {
+/** 新建文件；content 省略就是空文件，overwrite 默认 false（同名返回 409） */
+export function createFile(params: { mount?: string; path: string; content?: string; overwrite?: boolean }) {
   return guard(Alova.Post<SftpFileItem>('/rest/net/files/createFile', params, { ...rawMeta }));
 }
 
@@ -300,7 +284,7 @@ export function emptyTrash(params: { mount?: string } = {}) {
 }
 
 /** 换一张下载票据: 浏览器原生下载带不上 header, 票据放 URL 上, 15 分钟有效 */
-export function createTicket(paths: string[]) {
+function createTicket(paths: string[]) {
   return Alova.Post<{ ticket: string; expiresIn: number }>('/rest/net/files/ticket', { paths }, { ...rawMeta });
 }
 
