@@ -519,6 +519,9 @@
   }
 
   function confirmDeleteAll() {
+    // 下拉里刚改完 owner 可能还没 Enter/失焦, 先把草稿落成 appliedOwners,
+    // 否则会拿上一次的 owner 弹确认框、甚至删错账号
+    applyOwners();
     // 一个 owner 都没选就点 Delete All = 想清空整个图库, 危险且不可恢复, 直接拦住
     if (isAdmin.value && !deleteAllTargets.value.length) {
       message.warning('Select at least one owner before Delete All');
