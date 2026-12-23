@@ -688,7 +688,7 @@
 <script lang="ts" setup>
   import { computed, h, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
   import { NIcon, useDialog, useMessage } from 'naive-ui';
-  import type { DialogReactive, ImageRenderToolbarProps, TreeOption } from 'naive-ui';
+  import type { DialogReactive, TreeOption } from 'naive-ui';
   import { Ckeditor } from '@ckeditor/ckeditor5-vue';
   import {
     Alignment,
@@ -738,6 +738,8 @@
   import * as netFiles from '@/api/netFiles';
   import type { SftpFileItem } from '@/api/netFiles';
   import { formatBytes, formatEpochSecond } from '@/utils/format';
+  import { usePathCrumbs } from '@/hooks/usePathCrumbs';
+  import { useImagePreview } from '@/hooks/useImagePreview';
 
   /** 一次最多列多少条（SFTP 没有服务端分页，后端是列举后切片） */
   const PAGE_SIZE = 500;
@@ -786,72 +788,9 @@
     }
     return list;
   });
-  /* ---------- 路径折叠（太长时 首段 + … + 末尾几段，随宽度实时重算） ---------- */
-
-  const pathRef = ref<HTMLElement | null>(null);
-  /** 末尾保留几段；= crumbs.length 表示完全放得下 */
-  const tailCount = ref(99);
-  let measuringPath = false;
-
-  const headCrumb = computed(() =>
-    tailCount.value < crumbs.value.length ? crumbs.value[0] : null
-  );
-  const tailCrumbs = computed(() => {
-    const total = crumbs.value.length;
-    const keep = Math.min(Math.max(tailCount.value, 1), total);
-    return crumbs.value.slice(total - keep);
-  });
-  const hiddenCrumbs = computed(() => {
-    if (tailCount.value >= crumbs.value.length) return [];
-    return crumbs.value.slice(1, crumbs.value.length - tailCrumbs.value.length);
-  });
-  const hiddenCrumbOptions = computed(() =>
-    hiddenCrumbs.value.map((crumb) => ({ key: crumb.path, label: crumb.label }))
-  );
-
-  function isCurrentCrumb(crumb: { path: string }) {
-    return crumb.path === crumbs.value[crumbs.value.length - 1]?.path;
-  }
-
-  /** 先用完整路径量一遍，放不下就一段一段从中间收，收到刚好放得下为止 */
-  async function measurePath() {
-    if (measuringPath) return;
-    const el = pathRef.value;
-    if (!el) return;
-    measuringPath = true;
-    try {
-      const total = crumbs.value.length;
-      tailCount.value = total;
-      await nextTick();
-      let keep = total;
-      while (keep > 1) {
-        const target = pathRef.value;
-        if (!target) break;
-        // 还有 1px 的取整误差，留 2px 余量
-        if (target.scrollWidth <= target.clientWidth + 2) break;
-        keep -= 1;
-        tailCount.value = keep;
-        await nextTick();
-      }
-      // 反过来再试：宽度有富余就把能塞下的段补回来（避免缩窄过程中量早了少显示）
-      while (keep < total) {
-        tailCount.value = keep + 1;
-        await nextTick();
-        const growTarget = pathRef.value;
-        if (!growTarget) break;
-        if (growTarget.scrollWidth > growTarget.clientWidth + 2) {
-          tailCount.value = keep;
-          break;
-        }
-        keep += 1;
-      }
-    } finally {
-      measuringPath = false;
-    }
-  }
-
-  let pathObserver: ResizeObserver | null = null;
-  let pathResizeTimer: number | null = null;
+  /* ---------- 路径折叠（DOM 测量细节在 hooks/usePathCrumbs） ---------- */
+  const { pathRef, headCrumb, tailCrumbs, hiddenCrumbs, hiddenCrumbOptions, isCurrentCrumb } =
+    usePathCrumbs(crumbs);
 
   const items = ref<SftpFileItem[]>([]);
   const listLoading = ref(false);
@@ -1837,124 +1776,18 @@
     }
   }
 
-  /* ---------- 图片全屏预览（n-image-preview） ---------- */
-  const previewShow = ref(false);
-  const previewSrc = ref('');
-  /** 同一目录里的图片：工具栏 ‹ › 在它们之间切，不用关掉再点下一张 */
-  const previewList = ref<SftpFileItem[]>([]);
-  const previewIndex = ref(0);
-  /** 切图时上一次的票据请求可能慢回来，序号对不上就丢掉，避免显示错图 */
-  let previewReqId = 0;
-
-  const previewCurrent = computed(() => previewList.value[previewIndex.value] || null);
-
-  async function loadPreviewSrc() {
-    const item = previewCurrent.value;
-    if (!item) {
-      previewSrc.value = '';
-      return;
-    }
-    const seq = ++previewReqId;
-    try {
-      // 票据直连: 大图由浏览器流式加载, 不整块进内存
-      const url = await netFiles.signedFileUrl({
-        mount: mountName.value || undefined,
-        path: item.remotePath,
-      });
-      if (seq !== previewReqId) return;
-      previewSrc.value = url;
-    } catch (error) {
-      if (seq !== previewReqId) return;
-      message.error((error as Error).message || '图片加载失败');
-    }
-  }
-
-  /** 点图片 / 双击图片 / 右侧「全屏预览」都走这里 */
-  function openPreview(item: SftpFileItem) {
-    const images = items.value.filter((it) => !it.directory && isImageFile(it));
-    if (!images.length) return;
-    const index = images.findIndex((it) => it.remotePath === item.remotePath);
-    previewList.value = images;
-    previewIndex.value = index < 0 ? 0 : index;
-    previewShow.value = true;
-    void loadPreviewSrc();
-  }
-
-  /** ‹ › 首尾相接（和列表/树的键盘导航同一个习惯） */
-  function previewStep(delta: number) {
-    const total = previewList.value.length;
-    if (!total) return;
-    previewIndex.value = (previewIndex.value + delta + total) % total;
-    void loadPreviewSrc();
-  }
-
-  /** 工具栏里的删除（内置 9 个按钮没有删除，这里补一个；走回收站，可还原） */
-  function deleteFromPreview() {
-    const item = previewCurrent.value;
-    if (!item) return;
-    dialog.warning({
-      title: '移入回收站',
-      content: `「${item.fileName}」将移入回收站，可在回收站里还原。`,
-      positiveText: '移入回收站',
-      negativeText: '取消',
-      onPositiveClick: async () => {
-        try {
-          const result = await netFiles.deletePaths({
-            mount: mountName.value || undefined,
-            paths: [item.remotePath],
-            permanent: false,
-          });
-          if (result.failed?.length) {
-            message.error(result.failed[0].message || '删除失败');
-            return;
-          }
-          message.success('已移入回收站');
-          // 预览组里去掉这一张：还有图就停在当前位（或退到上一张），没了就关掉预览器
-          const rest = previewList.value.filter((it) => it.remotePath !== item.remotePath);
-          previewList.value = rest;
-          selectedPaths.value = selectedPaths.value.filter((path) => path !== item.remotePath);
-          if (!rest.length) {
-            previewShow.value = false;
-            previewSrc.value = '';
-          } else {
-            previewIndex.value = Math.min(previewIndex.value, rest.length - 1);
-            void loadPreviewSrc();
-          }
-          if (opened.value && opened.value.remotePath === item.remotePath) doCloseOpened();
-          await refreshAfterChange(currentPath.value);
-        } catch (error) {
-          message.error((error as Error).message || '删除失败');
-        }
+  /* ---------- 图片全屏预览（细节在 hooks/useImagePreview） ---------- */
+  const { previewShow, previewSrc, previewList, openPreview, previewStep, renderPreviewToolbar } =
+    useImagePreview({
+      mount: () => mountName.value,
+      items,
+      isImage: isImageFile,
+      selectedPaths,
+      onDeleted: (item) => {
+        if (opened.value && opened.value.remotePath === item.remotePath) doCloseOpened();
       },
+      afterDelete: () => refreshAfterChange(currentPath.value),
     });
-  }
-
-  /** 内置节点照原顺序摆，只在 download 前面插一个删除 */
-  function renderPreviewToolbar({ nodes }: ImageRenderToolbarProps) {
-    const remove = () =>
-      h(
-        NIcon,
-        {
-          size: 20,
-          title: '删除（移入回收站）',
-          style: 'cursor: pointer; margin: 0 6px; color: var(--n-toolbar-icon-color);',
-          onClick: deleteFromPreview,
-        },
-        { default: () => h(TrashOutline) }
-      );
-    return [
-      nodes.prev,
-      nodes.next,
-      nodes.rotateCounterclockwise,
-      nodes.rotateClockwise,
-      nodes.resizeToOriginalSize,
-      nodes.zoomOut,
-      nodes.zoomIn,
-      remove(),
-      nodes.download,
-      nodes.close,
-    ];
-  }
 
   function closeOpened() {
     if (dirty.value) {
@@ -3535,25 +3368,6 @@
     document.addEventListener('pointerdown', onModalPointerDown);
     void loadRoot();
 
-    // 路径太长就折中间：跟随卡片 header 宽度实时重算
-    const headerEl = pathRef.value?.closest('.n-card-header') as HTMLElement | null;
-    if (headerEl && typeof ResizeObserver !== 'undefined') {
-      pathObserver = new ResizeObserver(() => {
-        // 拖分隔条 / 缩窗口会连发很多次，等布局稳定再量
-        if (pathResizeTimer !== null) window.clearTimeout(pathResizeTimer);
-        pathResizeTimer = window.setTimeout(() => {
-          pathResizeTimer = null;
-          void measurePath();
-        }, 120);
-      });
-      pathObserver.observe(headerEl);
-    }
-    void measurePath();
-  });
-
-  // 目录变了（段数变化）也要重新量一次
-  watch(crumbs, () => {
-    void measurePath();
   });
 
   onUnmounted(() => {
@@ -3563,9 +3377,6 @@
     window.removeEventListener('drop', guardGlobalDrop);
     document.removeEventListener('pointerdown', onModalPointerDown);
     document.removeEventListener('pointermove', onModalPointerMove);
-    pathObserver?.disconnect();
-    pathObserver = null;
-    if (pathResizeTimer !== null) window.clearTimeout(pathResizeTimer);
   });
 </script>
 

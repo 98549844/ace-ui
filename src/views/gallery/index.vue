@@ -93,7 +93,7 @@
         type="error"
         size="small"
         :disabled="!selectedKeys.length"
-        @click="showBatchDelete = true"
+        @click="confirmDeleteSelected()"
       >
         Delete selected ({{ selectedKeys.length }})
       </n-button>
@@ -163,44 +163,6 @@
       </div>
     </div>
 
-    <!-- 旧页 bootbox 确认框：标题栏 + 正文 + Cancel/OK 两个 Bootstrap 按钮 -->
-    <n-modal
-      v-model:show="showDeleteAll"
-      preset="card"
-      class="ace-dialog"
-      style="width: 430px"
-      title="Delete ALL photos."
-    >
-      <div class="ace-dialog-body">
-        <div>Are you sure delete ALL photos ?</div>
-        <!-- ADMIN 清空的是"当前选中的账号"，普通用户永远是自己 -->
-        <div class="ace-dialog-owner">owner: {{ deleteAllTarget }}</div>
-      </div>
-      <template #footer>
-        <div class="ace-dialog-actions">
-          <n-button :disabled="deletingAll" @click="showDeleteAll = false">Cancel</n-button>
-          <n-button type="primary" :loading="deletingAll" @click="doDeleteAll">OK</n-button>
-        </div>
-      </template>
-    </n-modal>
-      <n-modal
-        v-model:show="showBatchDelete"
-        preset="card"
-        class="ace-dialog"
-        style="width: 430px"
-        title="Delete selected photos."
-      >
-        <div class="ace-dialog-body">
-          <div>Are you sure delete {{ selectedKeys.length }} selected photo(s) ?</div>
-          <div class="ace-dialog-owner">owner: {{ selectedOwners.join(', ') || '-' }}</div>
-        </div>
-        <template #footer>
-          <div class="ace-dialog-actions">
-            <n-button :disabled="deletingSelected" @click="showBatchDelete = false">Cancel</n-button>
-            <n-button type="primary" :loading="deletingSelected" @click="doDeleteSelected">OK</n-button>
-          </div>
-        </template>
-      </n-modal>
     </div>
   </n-config-provider>
 </template>
@@ -218,11 +180,10 @@
     NImageGroup,
     NInput,
     NInputGroup,
-    NModal,
     NSelect,
     NSpin,
+    useDialog,
     useMessage,
-    type UploadFileInfo,
   } from 'naive-ui';
   import { useUser } from '@/store/modules/user';
   import {
@@ -236,16 +197,16 @@
     uploadGalleryImage,
     type GalleryItem,
   } from '@/api/gallery';
-  import { randomHexId } from '@/utils/secureContext';
   import { triggerDownload } from '@/utils/domUtils';
   import { aceDialogTheme } from '@/theme/ace';
-  import { formatBytesCompact } from '@/utils/format';
   import AceDropzone from '@/components/AceDropzone/index.vue';
+  import { useDropUpload } from '@/hooks/useDropUpload';
 
   defineOptions({ name: 'GalleryPage' });
 
   const userStore = useUser();
   const message = useMessage();
+  const dialog = useDialog();
   const isAdmin = computed(() => userStore.isAdmin);
   const myAccount = computed(() => userStore.getUserInfo?.userAccount || '');
   const token = computed(() => userStore.getToken);
@@ -263,7 +224,6 @@
   const maxFileSize = MAX_UPLOAD_MB * 1024 * 1024;
 
   const images = ref<GalleryItem[]>([]);
-  const fileList = ref<UploadFileInfo[]>([]);
   /** 输入框里的内容；/ 回车或点 Search 才生效 */
   const keyword = ref('');
   /** 已生效的搜索关键字（走后端 userAccount like，切换后才重新拉列表） */
@@ -295,8 +255,6 @@
   const loading = ref(false);
   const page = ref(0);
   const hasMore = ref(true);
-  const showDeleteAll = ref(false);
-  const deletingAll = ref(false);
   /** 本次列表请求是否失败（区分"真的没有图"和"加载失败"） */
   const loadFailed = ref(false);
 
@@ -312,8 +270,6 @@
   /** 多选删除（图墙单选/批量）：key = owner/name */
   const selectMode = ref(false);
   const selectedKeys = ref<string[]>([]);
-  const showBatchDelete = ref(false);
-  const deletingSelected = ref(false);
 
   function keyOf(img: GalleryItem) {
     return `${img.owner}/${img.name}`;
@@ -567,70 +523,19 @@
     deleteAllTargets.value.length ? deleteAllTargets.value.join(', ') : '(none selected)'
   );
 
-  /** n-upload 的自定义上传：一张图一个 uuid（同时作为 SFTP 文件名），与旧 Dropzone 一致 */
-  const uploadedNames = new Map<string, { name: string; owner: string }>();
-
-
-  /** 正在上传的文件数：一批传完（归零）才刷新列表，避免 20 张图触发 40 次全量扫 SFTP */
-  let uploadsInFlight = 0;
-
-  async function customUpload({ file, onProgress, onFinish, onError }: any) {
-    const raw = file.file as File;
-    // 超限先在本页拦掉, 直接告诉用户"哪张、多大、上限多少", 不要只留一个红字
-    if (raw && raw.size > maxFileSize) {
-      message.error(
-        `「${raw.name}」${formatBytesCompact(raw.size)}，超过单张 ${MAX_UPLOAD_MB}MB 上限`,
-        { duration: 6000 }
-      );
-      onError();
-      return;
-    }
-    // 生成文件名放在 try 里: 这一步以前用 crypto.randomUUID(), 手机通过 http://<局域网IP>
-    // 打开时是非安全上下文, 该函数是 undefined -> 抛 TypeError -> n-upload 既没有 onFinish
-    // 也没有 onError, 表现成"进度永远停在 0、不报错、刷新没有文件". 现在改用 randomId() 兜底,
-    // 且异常也会走下面的 catch 给出提示.
-    uploadsInFlight += 1;
-    try {
-      const uuid = randomHexId();
-      // 上传只落到自己的 gallery 目录，ADMIN 也一样（不提供"替别人上传"入口）
-      // onProgress 走 XHR 的 upload.onprogress：n-upload 才能显示百分比而不是永远转圈
-      const names = await uploadGalleryImage(raw, uuid, (percent) => onProgress({ percent }));
-      const name = names?.[0];
-      if (name) {
-        uploadedNames.set(file.id, { name, owner: myAccount.value });
-      }
-      onFinish({ file });
-    } catch (err: any) {
-      // 拦截器已把 413/502 等翻译成人话了, 这里补上"哪张图", 不然只看到列变红
-      const reason = err?.message || '上传失败';
-      message.error(`「${raw?.name || '文件'}」${formatBytesCompact(raw?.size)} 上传失败：${reason}`, {
-        duration: 6000,
-      });
-      onError();
-    } finally {
-      uploadsInFlight -= 1;
-      if (uploadsInFlight === 0) {
-        // 一批传完只刷一次列表 + owner 计数
-        await Promise.all([loadPage(true), loadOwners()]);
-      }
-    }
-  }
-
-  /** 旧页 Dropzone 的 removedfile：删掉上传列表里的一张，连带删掉服务端图片 */
-  async function handleRemove({ file }: { file: UploadFileInfo }) {
-    const uploaded = uploadedNames.get(file.id);
-    fileList.value = fileList.value.filter((item) => item.id !== file.id);
-    if (uploaded) {
-      uploadedNames.delete(file.id);
-      try {
-        await deleteGalleryImage(uploaded.name, uploaded.owner);
-        await loadPage(true);
-      } catch {
-        // 拦截器已提示，图墙保持原样
-      }
-    }
-    return true;
-  }
+  /**
+   * 上传：一张图一个 uuid 作为 SFTP 文件名（与旧 Dropzone 一致），超限拦截、一批传完只刷一次列表、
+   * 上传列表里删一项就连带删服务端文件 —— 这些和 media 页一模一样，统一在 useDropUpload 里。
+   */
+  const dropUpload = useDropUpload({
+    maxBytes: maxFileSize,
+    limitText: `单张 ${MAX_UPLOAD_MB}MB`,
+    upload: (file, fileName, onPercent) => uploadGalleryImage(file, fileName, onPercent),
+    owner: () => myAccount.value,
+    reload: () => Promise.all([loadPage(true), loadOwners()]),
+    removeRemote: ({ name, owner }) => deleteGalleryImage(name, owner),
+  });
+  const { fileList, customUpload, handleRemove } = dropUpload;
 
   /**
    * 旋转。后端（方案 A）：缩略图同步转好立刻返回，原图排队后台转。
@@ -668,36 +573,40 @@
     }
   }
 
+  /** 批量删除前的确认（选中项通常跨 owner，正文里列出账号让人看清删的是谁的图） */
+  function confirmDeleteSelected() {
+    dialog.warning({
+      title: 'Delete selected photos.',
+      content: () =>
+        h('div', { class: 'ace-dialog-body' }, [
+          h('div', `Are you sure delete ${selectedKeys.value.length} selected photo(s) ?`),
+          h('div', { class: 'ace-dialog-owner' }, `owner: ${selectedOwners.value.join(', ') || '-'}`),
+        ]),
+      positiveText: 'OK',
+      negativeText: 'Cancel',
+      onPositiveClick: doDeleteSelected,
+    });
+  }
+
   /** 批量删除：一次请求带上所有 name（后端逐个删，幂等） */
   async function doDeleteSelected() {
     const targets = selectedImages.value;
-    if (!targets.length) {
-      showBatchDelete.value = false;
-      return;
+    if (!targets.length) return;
+    // 图墙可能跨多个 owner（ADMIN 全量视图），按 owner 分组各发一次批量删除
+    const byOwner = new Map<string, string[]>();
+    for (const img of targets) {
+      const list = byOwner.get(img.owner) || [];
+      list.push(img.name);
+      byOwner.set(img.owner, list);
     }
-    deletingSelected.value = true;
-    try {
-      // 图墙可能跨多个 owner（ADMIN 全量视图），按 owner 分组各发一次批量删除
-      const byOwner = new Map<string, string[]>();
-      for (const img of targets) {
-        const list = byOwner.get(img.owner) || [];
-        list.push(img.name);
-        byOwner.set(img.owner, list);
-      }
-      for (const [owner, names] of byOwner) {
-        await deleteGalleryImages(names, owner);
-      }
-      const removed = new Set(targets.map((img) => keyOf(img)));
-      images.value = images.value.filter((img) => !removed.has(keyOf(img)));
-      selectedKeys.value = [];
-      showBatchDelete.value = false;
-      message.success(`已删除 ${removed.size} 张`);
-      await loadOwners();
-    } catch {
-      // 拦截器已提示；保留列表，用户可重试
-    } finally {
-      deletingSelected.value = false;
+    for (const [owner, names] of byOwner) {
+      await deleteGalleryImages(names, owner);
     }
+    const removed = new Set(targets.map((img) => keyOf(img)));
+    images.value = images.value.filter((img) => !removed.has(keyOf(img)));
+    selectedKeys.value = [];
+    message.success(`已删除 ${removed.size} 张`);
+    await loadOwners();
   }
 
   function confirmDeleteAll() {
@@ -709,27 +618,32 @@
       message.warning('Select at least one owner before Delete All');
       return;
     }
-    showDeleteAll.value = true;
+    dialog.warning({
+      title: 'Delete ALL photos.',
+      content: () =>
+        h('div', { class: 'ace-dialog-body' }, [
+          h('div', 'Are you sure delete ALL photos ?'),
+          // ADMIN 清空的是"当前选中的账号"，普通用户永远是自己
+          h('div', { class: 'ace-dialog-owner' }, `owner: ${deleteAllTarget.value}`),
+        ]),
+      positiveText: 'OK',
+      negativeText: 'Cancel',
+      // 返回 Promise：naive 会自己给 OK 按钮上 loading，并等删完再关闭
+      onPositiveClick: doDeleteAll,
+    });
   }
 
   async function doDeleteAll() {
-    deletingAll.value = true;
-    try {
-      // 只清空选中账号各自的 gallery 目录；普通用户后端只认自己
-      const targets = isAdmin.value ? deleteAllTargets.value : [myAccount.value];
-      for (const target of targets) {
-        await deleteAllGalleryImages(target);
-      }
-      showDeleteAll.value = false;
-      uploadedNames.clear();
-      fileList.value = [];
-      selectedKeys.value = [];
-      await loadPage(true);
-      await loadOwners();
-      // 被清空的账号可能不在下拉里了（张数归零），选中的值仍保留
-    } finally {
-      deletingAll.value = false;
+    // 只清空选中账号各自的 gallery 目录；普通用户后端只认自己
+    const targets = isAdmin.value ? deleteAllTargets.value : [myAccount.value];
+    for (const target of targets) {
+      await deleteAllGalleryImages(target);
     }
+    dropUpload.reset();
+    selectedKeys.value = [];
+    await loadPage(true);
+    await loadOwners();
+    // 被清空的账号可能不在下拉里了（张数归零），选中的值仍保留
   }
 
   // 瀑布流：滚到底自动加载下一页（旧页是 window scroll + appendImages）

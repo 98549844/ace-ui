@@ -144,47 +144,12 @@
         </div>
       </div>
 
-      <!-- 旧页 bootbox 确认框：标题栏 + 正文 + Cancel/OK 两个 Bootstrap 按钮 -->
-      <n-modal
-        v-model:show="showDelete"
-        preset="card"
-        class="ace-dialog"
-        style="width: 430px"
-        title="Delete video."
-      >
-        <div class="ace-dialog-body">Are you sure delete this video ?</div>
-        <template #footer>
-          <div class="ace-dialog-actions">
-            <n-button :disabled="deleting" @click="showDelete = false">Cancel</n-button>
-            <n-button type="primary" :loading="deleting" @click="doDelete">OK</n-button>
-          </div>
-        </template>
-      </n-modal>
-
-      <n-modal
-        v-model:show="showDeleteAll"
-        preset="card"
-        class="ace-dialog"
-        style="width: 430px"
-        title="Delete ALL videos."
-      >
-        <div class="ace-dialog-body">
-          <div>Are you sure delete ALL videos ?</div>
-          <div class="ace-dialog-owner">owner: {{ deleteAllTarget }}</div>
-        </div>
-        <template #footer>
-          <div class="ace-dialog-actions">
-            <n-button :disabled="deletingAll" @click="showDeleteAll = false">Cancel</n-button>
-            <n-button type="primary" :loading="deletingAll" @click="doDeleteAll">OK</n-button>
-          </div>
-        </template>
-      </n-modal>
     </div>
   </n-config-provider>
 </template>
 
 <script lang="ts" setup>
-  import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+  import { computed, h, onBeforeUnmount, onMounted, ref } from 'vue';
   import { useRouter } from 'vue-router';
   import {
     NButton,
@@ -194,11 +159,10 @@
     NIcon,
     NInput,
     NInputGroup,
-    NModal,
     NSelect,
     NSpin,
+    useDialog,
     useMessage,
-    type UploadFileInfo,
   } from 'naive-ui';
   import { useUser } from '@/store/modules/user';
   import {
@@ -212,16 +176,16 @@
     uploadMedia,
     type MediaItem,
   } from '@/api/media';
-  import { randomHexId } from '@/utils/secureContext';
   import { aceDialogTheme } from '@/theme/ace';
-  import { formatBytesCompact } from '@/utils/format';
   import AceDropzone from '@/components/AceDropzone/index.vue';
+  import { useDropUpload } from '@/hooks/useDropUpload';
 
   defineOptions({ name: 'MediaPage' });
 
   const router = useRouter();
   const userStore = useUser();
   const message = useMessage();
+  const dialog = useDialog();
   const isAdmin = computed(() => userStore.isAdmin);
   const myAccount = computed(() => userStore.getUserInfo?.userAccount || '');
   const token = computed(() => userStore.getToken);
@@ -240,16 +204,11 @@
   const maxFileSize = MAX_UPLOAD_MB * 1024 * 1024;
 
   const videos = ref<MediaItem[]>([]);
-  const fileList = ref<UploadFileInfo[]>([]);
   const loading = ref(false);
   const page = ref(0);
   const hasMore = ref(true);
   const fragmenting = ref<string[]>([]);
-  const showDelete = ref(false);
-  const deleting = ref(false);
   const pending = ref<MediaItem | null>(null);
-  const showDeleteAll = ref(false);
-  const deletingAll = ref(false);
   /** 本次列表请求是否失败（空态分"没视频"和"加载失败"） */
   const loadFailed = ref(false);
 
@@ -408,65 +367,16 @@
   );
 
 
-  /** n-upload 的自定义上传：一个视频一个 uuid（同时作为 SFTP 文件名），与旧 Dropzone 一致 */
-  const uploadedNames = new Map<string, { name: string; owner: string }>();
-
-  /** 正在上传的文件数：一批传完（归零）才刷新，避免 10 个视频触发 20 次全量扫 SFTP */
-  let uploadsInFlight = 0;
-
-  async function customUpload({ file, onProgress, onFinish, onError }: any) {
-    const raw = file.file as File;
-    if (raw && raw.size > maxFileSize) {
-      message.error(`「${raw.name}」${formatBytesCompact(raw.size)}，超过单个视频 ${MAX_UPLOAD_MB}MB 上限`, {
-        duration: 6000,
-      });
-      onError();
-      return;
-    }
-    // 文件名这一代放在 try 内: crypto.randomUUID() 只在安全上下文(https/localhost)存在,
-    // 手机用 http://<局域网IP> 打开时是 undefined, 会抛错并让上传卡死没有任何提示.
-    uploadsInFlight += 1;
-    try {
-      const uuid = randomHexId();
-      // 上传只落到自己的 media 目录，ADMIN 也一样（不提供"替别人上传"入口）
-      // onProgress 走 XHR 的 upload.onprogress（视频动辄几百 MB，只转圈没人知道还要多久）
-      const names = await uploadMedia(raw, uuid, (percent) => onProgress({ percent }));
-      const name = names?.[0];
-      if (name) {
-        uploadedNames.set(file.id, { name, owner: myAccount.value });
-      }
-      onFinish({ file });
-    } catch (err: any) {
-      // 拦截器已把 413/502 等翻译成人话，这里补上"哪个文件、多大"
-      const reason = err?.message || '上传失败';
-      message.error(`「${raw?.name || '文件'}」${formatBytesCompact(raw?.size)} 上传失败：${reason}`, {
-        duration: 6000,
-      });
-      onError();
-    } finally {
-      uploadsInFlight -= 1;
-      if (uploadsInFlight === 0) {
-        // 一批传完只刷一次列表 + owner 计数
-        await Promise.all([loadPage(true), loadOwners()]);
-      }
-    }
-  }
-
-  /** 旧页 removedfile：上传列表里删一条，连带删服务端视频 */
-  async function handleRemove({ file }: { file: UploadFileInfo }) {
-    const uploaded = uploadedNames.get(file.id);
-    fileList.value = fileList.value.filter((item) => item.id !== file.id);
-    if (uploaded) {
-      uploadedNames.delete(file.id);
-      try {
-        await deleteMedia(uploaded.name, uploaded.owner);
-        await loadPage(true);
-      } catch {
-        // 拦截器已提示
-      }
-    }
-    return true;
-  }
+  /** 上传：一个视频一个 uuid 作为 SFTP 文件名，与 gallery 共用 useDropUpload */
+  const dropUpload = useDropUpload({
+    maxBytes: maxFileSize,
+    limitText: `单个视频 ${MAX_UPLOAD_MB}MB`,
+    upload: (file, fileName, onPercent) => uploadMedia(file, fileName, onPercent),
+    owner: () => myAccount.value,
+    reload: () => Promise.all([loadPage(true), loadOwners()]),
+    removeRemote: ({ name, owner }) => deleteMedia(name, owner),
+  });
+  const { fileList, customUpload, handleRemove } = dropUpload;
 
   /** 播放：只有切片就绪(fragment)才能播；缓存丢了要重新点 Fragment */
   function play(video: MediaItem) {
@@ -529,24 +439,23 @@
 
   function confirmDelete(video: MediaItem) {
     pending.value = video;
-    showDelete.value = true;
+    dialog.warning({
+      title: 'Delete video.',
+      content: () => h('div', { class: 'ace-dialog-body' }, 'Are you sure delete this video ?'),
+      positiveText: 'OK',
+      negativeText: 'Cancel',
+      // 返回 Promise：naive 自己上 loading，删成功才关
+      onPositiveClick: doDelete,
+    });
   }
 
   async function doDelete() {
-    if (!pending.value) return;
-    deleting.value = true;
-    try {
-      await deleteMedia(pending.value.name, pending.value.owner);
-      videos.value = videos.value.filter(
-        (item) => !(item.name === pending.value?.name && item.owner === pending.value?.owner)
-      );
-      showDelete.value = false;
-      await loadOwners();
-    } catch {
-      // 拦截器已提示原因；保留列表与弹窗，用户可重试，不要"假删"
-    } finally {
-      deleting.value = false;
-    }
+    const target = pending.value;
+    if (!target) return;
+    await deleteMedia(target.name, target.owner);
+    videos.value = videos.value.filter((item) => !(item.name === target.name && item.owner === target.owner));
+    pending.value = null;
+    await loadOwners();
   }
 
   function confirmDeleteAll() {
@@ -558,24 +467,27 @@
       message.warning('Select at least one owner before Delete All');
       return;
     }
-    showDeleteAll.value = true;
+    dialog.warning({
+      title: 'Delete ALL videos.',
+      content: () =>
+        h('div', { class: 'ace-dialog-body' }, [
+          h('div', 'Are you sure delete ALL videos ?'),
+          h('div', { class: 'ace-dialog-owner' }, `owner: ${deleteAllTarget.value}`),
+        ]),
+      positiveText: 'OK',
+      negativeText: 'Cancel',
+      onPositiveClick: doDeleteAll,
+    });
   }
 
   async function doDeleteAll() {
-    deletingAll.value = true;
-    try {
-      const targets = isAdmin.value ? deleteAllTargets.value : [myAccount.value];
-      for (const target of targets) {
-        await deleteAllMedia(target);
-      }
-      showDeleteAll.value = false;
-      uploadedNames.clear();
-      fileList.value = [];
-      await loadPage(true);
-      await loadOwners();
-    } finally {
-      deletingAll.value = false;
+    const targets = isAdmin.value ? deleteAllTargets.value : [myAccount.value];
+    for (const target of targets) {
+      await deleteAllMedia(target);
     }
+    dropUpload.reset();
+    await loadPage(true);
+    await loadOwners();
   }
 
   // 滚到底自动加载下一页（旧页是 window scroll + append）
