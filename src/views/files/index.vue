@@ -676,7 +676,7 @@
 <script lang="ts" setup>
   import { computed, h, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
   import { NIcon, useDialog, useMessage } from 'naive-ui';
-  import type { ImageRenderToolbarProps, TreeOption } from 'naive-ui';
+  import type { DialogReactive, ImageRenderToolbarProps, TreeOption } from 'naive-ui';
   import { Ckeditor } from '@ckeditor/ckeditor5-vue';
   import {
     Alignment,
@@ -1702,16 +1702,40 @@
     return NON_EDITABLE_LABELS[extensionOf(item)] || '该二进制/未知类型文件';
   }
 
+  /** 「该文件不支持在线编辑」那个提示框：记下来，Enter 要等同点「知道了」 */
+  let notEditableDialog: DialogReactive | null = null;
+
+  /** 关掉提示框并退回目录列表（Enter / 知道了 / 右上角 ✕ 都是这条路） */
+  function dismissNotEditable() {
+    const current = notEditableDialog;
+    notEditableDialog = null;
+    current?.destroy();
+    doCloseOpened();
+  }
+
   function notifyNotEditable(item: SftpFileItem) {
-    dialog.warning({
+    notEditableDialog = dialog.warning({
       title: '该文件不支持在线编辑',
       content: `「${item.fileName}」是${nonEditableLabel(item)}，无法在编辑器中打开。可以下载后用本地应用编辑。`,
       positiveText: '下载',
       negativeText: '知道了',
       // 知道了 / 右上角关闭 / 点下载: 都回到文件列表, 不把右侧留在「不支持预览」的提示页
-      onNegativeClick: () => doCloseOpened(),
-      onClose: () => doCloseOpened(),
-      onPositiveClick: () => downloadOne(item),
+      onNegativeClick: () => {
+        notEditableDialog = null;
+        doCloseOpened();
+      },
+      onClose: () => {
+        notEditableDialog = null;
+        doCloseOpened();
+      },
+      onPositiveClick: () => {
+        notEditableDialog = null;
+        downloadOne(item);
+      },
+      // 兜底: 不管用哪种方式消失(✕ / Esc / 遮罩), 都清掉引用, 否则 Enter 会被一直吃掉
+      onAfterLeave: () => {
+        notEditableDialog = null;
+      },
     });
   }
 
@@ -3301,6 +3325,13 @@
       return;
     }
     if (isTypingTarget(event)) return;
+    // 「该文件不支持在线编辑」提示框开着时, Enter 等同点「知道了」(关闭提示 + 回到文件列表), 不是下载
+    if (notEditableDialog && (event.key === 'Enter' || event.key === 'NumpadEnter') && !event.isComposing) {
+      event.preventDefault();
+      event.stopPropagation();
+      dismissNotEditable();
+      return;
+    }
     // Backspace = 界面上的「返回」: 正在看某个文件时退回目录列表(不进上一级, 那是 ↑ 按钮的事)
     if (event.key === 'Backspace' && opened.value && !editorVisible.value) {
       event.preventDefault();
