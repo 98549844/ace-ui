@@ -272,7 +272,11 @@
                         :component="hit.directory ? Folder : fileIcon(hit)"
                         :color="hit.directory ? dirColor(hit.fileName) : undefined"
                       />
-                      <n-text class="entry-name" :type="hit.directory ? 'primary' : undefined">
+                      <n-text
+                        class="entry-name"
+                        :type="hit.directory ? 'primary' : undefined"
+                        :title="hit.fileName"
+                      >
                         {{ hit.fileName }}
                       </n-text>
                       <n-text depth="3" class="entry-hit-path">{{ parentOf(hit.remotePath) }}</n-text>
@@ -338,14 +342,18 @@
                       :color="item.directory ? dirColor(item.fileName) : undefined"
                     />
                     <!-- 双击文件名不再拦截: 统一交给行的 dblclick, 目录→进入, 文件→打开 -->
-                    <n-text class="entry-name" :type="item.directory ? 'primary' : undefined">
+                    <n-text
+                      class="entry-name"
+                      :type="item.directory ? 'primary' : undefined"
+                      :title="item.fileName"
+                    >
                       {{ item.fileName }}
                     </n-text>
-                    <n-text v-if="item.symbolicLink" depth="3" style="font-size: 12px">(link)</n-text>
-                    <n-text depth="3" style="margin-left: auto; font-size: 12px">
+                    <n-text v-if="item.symbolicLink" depth="3" class="entry-link">(link)</n-text>
+                    <n-text depth="3" class="entry-size">
                       {{ item.directory ? '-' : formatBytes(item.size) }}
                     </n-text>
-                    <n-text depth="3" style="font-size: 12px; width: 132px; text-align: right">
+                    <n-text depth="3" class="entry-time">
                       {{ formatEpochSecond(item.lastModifiedEpochSecond) }}
                     </n-text>
                   </div>
@@ -3655,11 +3663,20 @@
       pointer-events: none;
     }
 
+    /* naive 的 list item 是 flex，main 默认按内容撑宽（长文件名会把整行顶出容器）；
+       让它可收缩，行宽才等于列表宽，文件名才有机会出省略号 */
+    :deep(.n-list-item__main) {
+      min-width: 0;
+      flex: 1 1 auto;
+    }
+
     .entry-row {
       display: flex;
       align-items: center;
       gap: 10px;
       width: 100%;
+      /* 内边距在行上（背景才能通到卡片两边），所以必须 border-box，否则内容宽 + padding 会把行撑出容器 */
+      box-sizing: border-box;
       cursor: default;
       user-select: none;
 
@@ -3676,8 +3693,31 @@
         opacity: 0.5;
       }
 
+      /* 文件名占满剩余宽度：太长省略号，不换行；完整名字在 title 里悬停可见 */
       .entry-name {
+        min-width: 0;
+        flex: 1 1 auto;
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
         cursor: pointer;
+      }
+
+      .entry-link,
+      .entry-size,
+      .entry-time {
+        flex: none;
+        font-size: 12px;
+        white-space: nowrap;
+      }
+
+      .entry-size {
+        margin-left: auto;
+      }
+
+      .entry-time {
+        width: 132px;
+        text-align: right;
       }
     }
 
