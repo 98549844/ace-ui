@@ -1,0 +1,208 @@
+{
+  "$comment": "ace-ui package.json scripts 说明。功能等同注释，避免在 package.json 里写注释导致解析失败。改 scripts 时请同步本文件。",
+  "generatedFor": "ace-ui/package.json",
+  "totalScripts": 24,
+  "quickStart": [
+    "改代码：pnpm dev",
+    "提交前：pnpm lint:eslint && pnpm type-check",
+    "部署前端：pnpm docker:deploy",
+    "怀疑没更新：pnpm docker:verify（与本地 dist/index.html 的 md5 对比）"
+  ],
+  "groups": [
+    {
+      "group": "日常开发",
+      "scripts": [
+        "dev",
+        "build",
+        "build:docker",
+        "build:no-cache"
+      ]
+    },
+    {
+      "group": "质量校验",
+      "scripts": [
+        "type-check",
+        "lint:eslint",
+        "lint:prettier",
+        "lint:stylelint",
+        "lint:pretty"
+      ]
+    },
+    {
+      "group": "Docker 部署",
+      "scripts": [
+        "docker:deploy",
+        "docker:compose",
+        "docker:logs",
+        "docker:verify"
+      ]
+    },
+    {
+      "group": "预览与分析",
+      "scripts": [
+        "preview",
+        "preview:dist",
+        "report",
+        "size"
+      ]
+    },
+    {
+      "group": "环境与工具",
+      "scripts": [
+        "bootstrap",
+        "serve",
+        "clean:cache",
+        "clean:lib",
+        "deploy",
+        "commit",
+        "prepare"
+      ]
+    }
+  ],
+  "scripts": {
+    "dev": {
+      "command": "node scripts/vite-cache-guard.mjs && vite",
+      "purpose": "启动 Vite 本地开发服务器（默认 8888 端口，热更新）",
+      "when": "每天改前端代码时",
+      "notes": "命令前面的 scripts/vite-cache-guard.mjs 是自加的缓存守卫：启动前检查并清理 Vite 缓存，避免旧缓存导致「改了代码页面没变」。建议用可见终端窗口启动，关窗即停。"
+    },
+    "build": {
+      "command": "vite build && esno ./build/script/postBuild.ts && pnpm run size",
+      "purpose": "本地生产构建，产物输出到 dist/",
+      "when": "想在本地看生产包产物时",
+      "notes": "三步：vite build → build/script/postBuild.ts（生成 app.config.js 等）→ pnpm run size（打印体积报表，所以会多花几秒）。"
+    },
+    "build:docker": {
+      "command": "vite build --mode docker && esno ./build/script/postBuild.ts --mode docker && pnpm run size",
+      "purpose": "按 docker 模式构建（vite build --mode docker），读 .env.docker",
+      "when": "需要与镜像内产物一致时；Dockerfile 里跑的就是这条",
+      "notes": ".env.docker 把 VITE_GLOB_API_URL 与 URL 前缀都留空，接口走 nginx 同源反代到 application:8090。"
+    },
+    "build:no-cache": {
+      "command": "pnpm clean:cache && pnpm run build",
+      "purpose": "先清缓存（node_modules/.cache、node_modules/.vite）再执行 build",
+      "when": "怀疑缓存污染：样式不生效、图标不更新、chunk 缺失",
+      "notes": "等价于 pnpm clean:cache && pnpm run build。"
+    },
+    "type-check": {
+      "command": "vue-tsc --noEmit",
+      "purpose": "vue-tsc --noEmit，只做 TypeScript 类型检查，不产出文件",
+      "when": "改完 .ts / .vue 想确认没有类型错误时",
+      "notes": "比 eslint 更严格地检查类型；建议提交前跑一次。"
+    },
+    "lint:eslint": {
+      "command": "eslint \"{src,mock,build}/**/*.{vue,ts,tsx}\" --fix",
+      "purpose": "对 src、mock、build 下的 vue/ts/tsx 执行 eslint --fix",
+      "when": "提交前，尤其 commit 被 husky 拦下时先手跑这条",
+      "notes": "与 commit 时 husky 报错是同一套规则链：.husky/pre-commit → lint-staged → \"*.{vue,js,ts,tsx}\": \"eslint --fix\"。手跑能把问题提前暴露。注意 @typescript-eslint/no-unused-vars 会报未使用的变量/函数。"
+    },
+    "lint:prettier": {
+      "command": "prettier --write --log-level warn \"src/**/*.{js,json,tsx,css,less,scss,vue,html,md}\"",
+      "purpose": "Prettier 格式化 src 下的 js/json/tsx/css/less/scss/vue/html/md",
+      "when": "需要统一代码风格时",
+      "notes": "会直接改写文件，跑之前确保改动已提交或可丢弃。"
+    },
+    "lint:stylelint": {
+      "command": "stylelint --fix \"**/*.{vue,less,postcss,css,scss}\" --cache --cache-location node_modules/.cache/stylelint/",
+      "purpose": "Stylelint 自动修复样式问题（vue/less/postcss/css/scss）",
+      "when": "样式规范检查、样式告警时",
+      "notes": "带 --cache，缓存放 node_modules/.cache/stylelint/。"
+    },
+    "lint:pretty": {
+      "command": "pretty-quick --staged",
+      "purpose": "pretty-quick --staged，只格式化已暂存（git add）的文件",
+      "when": "小步提交前手动跑",
+      "notes": "只处理 staged 文件，未 add 的改动不受影响。"
+    },
+    "docker:deploy": {
+      "command": "docker compose -f ../application/ace/docker-compose-ace-application.yml -p ace build ace-ui && docker compose -f ../application/ace/docker-compose-ace-application.yml -p ace up -d --no-deps ace-ui",
+      "purpose": "重建 ace-ui 镜像并重建容器（前端上线主命令）",
+      "when": "前端改完要部署到容器时",
+      "notes": "等价于 docker compose build ace-ui + up -d --no-deps ace-ui。--no-deps 保证只动前端，不顺手拉起 sftp/mysql/application。镜像构建把 dist 烘进镜像，所以「只 restart 容器」永远不会更新代码，必须走这条。"
+    },
+    "docker:compose": {
+      "command": "docker compose -f ../application/ace/docker-compose-ace-application.yml -p ace",
+      "purpose": "compose 命令前缀快捷方式，后面可接任意子命令",
+      "when": "需要执行其它 compose 操作时",
+      "notes": "例：pnpm docker:compose ps / pnpm docker:compose stop ace-ui / pnpm docker:compose logs ace-ui。指向 ../application/ace/docker-compose-ace-application.yml，项目名 -p ace。"
+    },
+    "docker:logs": {
+      "command": "docker logs -f --tail 100 ace-ui",
+      "purpose": "docker logs -f --tail 100 ace-ui，跟随 nginx 日志",
+      "when": "页面打不开、接口 502、容器反复重启时",
+      "notes": "常见报错 host not found in upstream \"application\" 说明后端容器没起；现已改为 resolver + 变量，后端掉线只会 502，不再整容器启动失败。"
+    },
+    "docker:verify": {
+      "command": "docker exec ace-ui sh -c \"md5sum /usr/share/nginx/html/index.html /etc/nginx/conf.d/default.conf\"",
+      "purpose": "打印容器内 index.html 与 nginx default.conf 的 md5",
+      "when": "怀疑「部署后还是旧版」时",
+      "notes": "和本地 dist/index.html 的 md5 对比即可判断容器里是新包还是旧包；本地取 md5：(Get-FileHash -Algorithm MD5 dist\\index.html).Hash。"
+    },
+    "preview": {
+      "command": "pnpm run build && vite preview",
+      "purpose": "先 build 再用 vite preview 预览生产包",
+      "when": "想验证生产产物行为时",
+      "notes": "会先完整构建一次，比 preview:dist 慢。"
+    },
+    "preview:dist": {
+      "command": "vite preview",
+      "purpose": "不重新构建，直接 vite preview 预览现有 dist",
+      "when": "想快速看上次构建结果时",
+      "notes": "dist 不存在会失败，先跑 build 或 build:docker。"
+    },
+    "report": {
+      "command": "cross-env ANALYZE=true vite build && pnpm run size",
+      "purpose": "ANALYZE=true vite build，生成打包体积分析",
+      "when": "排查包体积、找出占体积大的依赖时",
+      "notes": "配合 pnpm run size 看明细。"
+    },
+    "size": {
+      "command": "node scripts/report-bundle-size.mjs dist",
+      "purpose": "运行 scripts/report-bundle-size.mjs，输出各 chunk 的 KB / gzip 体积表",
+      "when": "关注首屏体积时",
+      "notes": "build 与 build:docker 末尾会自动调用，无需单独跑。"
+    },
+    "bootstrap": {
+      "command": "pnpm install",
+      "purpose": "pnpm install 的别名",
+      "when": "首次拉代码或依赖变更后",
+      "notes": "安装完会触发 prepare（husky 装 hook）。"
+    },
+    "serve": {
+      "command": "pnpm run dev",
+      "purpose": "pnpm run dev 的别名（脚手架老习惯）",
+      "when": "习惯 serve 命名时",
+      "notes": "实际效果与 dev 完全一致。"
+    },
+    "clean:cache": {
+      "command": "rimraf node_modules/.cache/ && rimraf node_modules/.vite",
+      "purpose": "删除 node_modules/.cache 与 node_modules/.vite",
+      "when": "Vite / 构建缓存异常时",
+      "notes": "不会删依赖本身，比重装依赖轻。"
+    },
+    "clean:lib": {
+      "command": "rimraf node_modules",
+      "purpose": "删除整个 node_modules",
+      "when": "依赖损坏、需要干净重装时",
+      "notes": "删完执行 pnpm install（或 pnpm bootstrap）。"
+    },
+    "deploy": {
+      "command": "gh-pages -d dist",
+      "purpose": "gh-pages -d dist，把 dist 发布到 GitHub Pages",
+      "when": "基本不用",
+      "notes": "本项目是 Docker + nginx 部署，这条属脚手架遗留，保留但通常无需执行。"
+    },
+    "commit": {
+      "command": "git-cz",
+      "purpose": "git-cz 交互式提交，按 .cz-config.js 引导填写 commit message",
+      "when": "想用规范化提示提交时",
+      "notes": "也可直接 git commit -m；但 hook 仍会跑 lint-staged 的 eslint --fix。"
+    },
+    "prepare": {
+      "command": "husky",
+      "purpose": "安装 husky git hook",
+      "when": "pnpm install 后自动执行，无需手动跑",
+      "notes": "若 pre-commit 校验突然不生效，说明 hook 没装上，手跑 pnpm prepare 修复。"
+    }
+  }
+}
