@@ -221,44 +221,9 @@
     toggleRolePermission,
     updateRole,
   } from '@/api/roles';
+  import { aceDialogTheme } from '@/theme/ace';
 
   defineOptions({ name: 'RolesListPage' });
-
-  /** 弹窗/按钮还原 Bootstrap3（与 Gallery / Media / Users 用同一份主题覆盖） */
-  const aceDialogTheme = {
-    Card: {
-      borderRadius: '4px',
-      borderColor: '#e5e5e5',
-      titleTextColor: '#333',
-      titleFontWeight: '700',
-      titleFontSizeSmall: '16px',
-      titleFontSizeMedium: '16px',
-      titleFontSizeLarge: '16px',
-      titleFontSizeHuge: '16px',
-    },
-    Button: {
-      borderRadiusMedium: '4px',
-      color: '#fff',
-      colorHover: '#f5f5f5',
-      colorPressed: '#ebebeb',
-      border: '1px solid #ccc',
-      borderHover: '1px solid #adadad',
-      borderPressed: '1px solid #adadad',
-      textColor: '#333',
-      textColorHover: '#333',
-      textColorPressed: '#333',
-      textColorFocus: '#333',
-      colorPrimary: '#3276b1',
-      colorHoverPrimary: '#2a6496',
-      colorPressedPrimary: '#285e8e',
-      borderPrimary: '1px solid #285e8e',
-      borderHoverPrimary: '1px solid #285e8e',
-      borderPressedPrimary: '1px solid #285e8e',
-      textColorPrimary: '#fff',
-      textColorHoverPrimary: '#fff',
-      textColorPressedPrimary: '#fff',
-    },
-  };
 
   const userStore = useUserStore();
 

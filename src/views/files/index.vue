@@ -220,7 +220,7 @@
                 </n-button>
                 <n-icon :component="DocumentOutline" />
                 <n-text strong>{{ opened.fileName }}</n-text>
-                <n-text depth="3" style="font-size: 12px">{{ formatSize(opened.size) }}</n-text>
+                <n-text depth="3" style="font-size: 12px">{{ formatBytes(opened.size) }}</n-text>
                 <n-space :size="8" style="margin-left: auto" :wrap="false">
                   <n-button size="tiny" secondary @click="downloadOne(opened)">下载</n-button>
                 </n-space>
@@ -277,7 +277,7 @@
                       </n-text>
                       <n-text depth="3" class="entry-hit-path">{{ parentOf(hit.remotePath) }}</n-text>
                       <n-text depth="3" style="font-size: 12px; width: 110px; text-align: right">
-                        {{ hit.directory ? '-' : formatSize(hit.size) }}
+                        {{ hit.directory ? '-' : formatBytes(hit.size) }}
                       </n-text>
                     </div>
                   </n-list-item>
@@ -343,10 +343,10 @@
                     </n-text>
                     <n-text v-if="item.symbolicLink" depth="3" style="font-size: 12px">(link)</n-text>
                     <n-text depth="3" style="margin-left: auto; font-size: 12px">
-                      {{ item.directory ? '-' : formatSize(item.size) }}
+                      {{ item.directory ? '-' : formatBytes(item.size) }}
                     </n-text>
                     <n-text depth="3" style="font-size: 12px; width: 132px; text-align: right">
-                      {{ formatTime(item.lastModifiedEpochSecond) }}
+                      {{ formatEpochSecond(item.lastModifiedEpochSecond) }}
                     </n-text>
                   </div>
                 </n-list-item>
@@ -406,7 +406,7 @@
                     {{ item.fileName }}
                   </n-text>
                   <n-text depth="3" class="grid-meta">
-                    {{ item.directory ? '-' : formatSize(item.size) }}
+                    {{ item.directory ? '-' : formatBytes(item.size) }}
                   </n-text>
                 </div>
               </div>
@@ -476,7 +476,7 @@
       :mask-closable="false"
       :closable="false"
       :close-on-esc="false"
-      :title="opened ? `${opened.fileName} · ${formatSize(opened.size)}` : '编辑文件'"
+      :title="opened ? `${opened.fileName} · ${formatBytes(opened.size)}` : '编辑文件'"
       :style="editorModalStyle"
     >
       <template #header-extra>
@@ -501,7 +501,7 @@
 
       <div class="files-editor-body">
         <n-alert v-if="previewTruncated" type="warning" :bordered="false" style="margin-bottom: 8px">
-          文件较大，只载入了前 {{ formatSize(editLimit) }}，为避免截断内容这里只读展示。
+          文件较大，只载入了前 {{ formatBytes(editLimit) }}，为避免截断内容这里只读展示。
         </n-alert>
         <Ckeditor
           v-if="editorMode === 'rich' && richCapable"
@@ -582,7 +582,7 @@
                   <n-text class="entry-name">{{ item.name }}</n-text>
                   <n-text depth="3" class="trash-path" :title="item.path">{{ item.path }}</n-text>
                   <n-text depth="3" style="font-size: 12px; width: 128px; text-align: right">
-                    {{ formatTime(item.deletedAt) }}
+                    {{ formatEpochSecond(item.deletedAt) }}
                   </n-text>
                   <n-button size="tiny" secondary style="margin-left: 8px" @click="restoreOne(item)">还原</n-button>
                 </div>
@@ -657,10 +657,10 @@
         <n-descriptions-item label="路径">{{ infoEntry.remotePath }}</n-descriptions-item>
         <n-descriptions-item label="类型">{{ infoEntry.directory ? '目录' : '文件' }}</n-descriptions-item>
         <n-descriptions-item v-if="!infoEntry.directory" label="大小">
-          {{ formatSize(infoEntry.size) }} ({{ infoEntry.size }} bytes)
+          {{ formatBytes(infoEntry.size) }} ({{ infoEntry.size }} bytes)
         </n-descriptions-item>
         <n-descriptions-item label="修改时间">
-          {{ formatTime(infoEntry.lastModifiedEpochSecond) }}
+          {{ formatEpochSecond(infoEntry.lastModifiedEpochSecond) }}
         </n-descriptions-item>
         <n-descriptions-item label="权限">{{ infoEntry.permissions || '-' }}</n-descriptions-item>
         <n-descriptions-item v-if="infoEntry.linkTarget" label="链接目标">
@@ -737,6 +737,7 @@
   } from '@vicons/ionicons5';
   import * as netFiles from '@/api/netFiles';
   import type { SftpFileItem } from '@/api/netFiles';
+  import { formatBytes, formatEpochSecond } from '@/utils/format';
 
   /** 一次最多列多少条（SFTP 没有服务端分页，后端是列举后切片） */
   const PAGE_SIZE = 500;
@@ -1097,24 +1098,7 @@
    *  工具
    * ============================================================ */
 
-  function formatSize(size: number) {
-    if (!size) return '0 B';
-    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
-    let value = size;
-    let index = 0;
-    while (value >= 1024 && index < units.length - 1) {
-      value /= 1024;
-      index += 1;
-    }
-    return `${value.toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
-  }
 
-  function formatTime(epochSecond: number) {
-    if (!epochSecond) return '-';
-    const date = new Date(epochSecond * 1000);
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
-  }
 
   function parentOf(path: string) {
     const index = path.lastIndexOf('/');

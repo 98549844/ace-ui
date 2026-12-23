@@ -35,28 +35,15 @@
             </span>
           </template>
 
-          <n-upload
-            v-model:file-list="fileList"
-            multiple
-            :accept="accept"
-            :max-file-size="maxFileSize"
-            :custom-request="customUpload"
-            :on-remove="handleRemove"
-            class="media-upload"
-          >
-            <n-upload-dragger>
-              <div class="dz-message">
-                <span class="dz-drop">
-                  <n-icon :size="36" color="#dd5a43"><i class="ace-fa">&#xf0da;</i></n-icon>
-                  Drop media
-                </span>
-                to upload
-                <span class="dz-hint">(or click)</span>
-                <br />
-                <n-icon class="dz-cloud" :size="72" color="#478fca"><i class="ace-fa">&#xf0ee;</i></n-icon>
-              </div>
-            </n-upload-dragger>
-          </n-upload>
+          <ace-dropzone
+  v-model:file-list="fileList"
+  multiple
+  :accept="accept"
+  :max-file-size="maxFileSize"
+  :custom-request="customUpload"
+  :on-remove="handleRemove"
+  title="Drop media"
+/>
         </n-collapse-item>
       </n-collapse>
 
@@ -210,8 +197,6 @@
     NModal,
     NSelect,
     NSpin,
-    NUpload,
-    NUploadDragger,
     useMessage,
     type UploadFileInfo,
   } from 'naive-ui';
@@ -228,6 +213,9 @@
     type MediaItem,
   } from '@/api/media';
   import { randomHexId } from '@/utils/secureContext';
+  import { aceDialogTheme } from '@/theme/ace';
+  import { formatBytesCompact } from '@/utils/format';
+  import AceDropzone from '@/components/AceDropzone/index.vue';
 
   defineOptions({ name: 'MediaPage' });
 
@@ -302,42 +290,6 @@
     if (appliedKeyword.value) return undefined;
     return appliedOwners.value.length ? appliedOwners.value : undefined;
   });
-
-  /** 与 gallery 保持同一套 Bootstrap3 弹窗外观 */
-  const aceDialogTheme = {
-    Card: {
-      borderRadius: '4px',
-      borderColor: '#e5e5e5',
-      titleTextColor: '#333',
-      titleFontWeight: '700',
-      titleFontSizeSmall: '16px',
-      titleFontSizeMedium: '16px',
-      titleFontSizeLarge: '16px',
-      titleFontSizeHuge: '16px',
-    },
-    Button: {
-      borderRadiusMedium: '4px',
-      color: '#fff',
-      colorHover: '#f5f5f5',
-      colorPressed: '#ebebeb',
-      border: '1px solid #ccc',
-      borderHover: '1px solid #adadad',
-      borderPressed: '1px solid #adadad',
-      textColor: '#333',
-      textColorHover: '#333',
-      textColorPressed: '#333',
-      textColorFocus: '#333',
-      colorPrimary: '#3276b1',
-      colorHoverPrimary: '#2a6496',
-      colorPressedPrimary: '#285e8e',
-      borderPrimary: '1px solid #285e8e',
-      borderHoverPrimary: '1px solid #285e8e',
-      borderPressedPrimary: '1px solid #285e8e',
-      textColorPrimary: '#fff',
-      textColorHoverPrimary: '#fff',
-      textColorPressedPrimary: '#fff',
-    },
-  };
 
   /** 切片中的视频（owner/name），支持多个视频同时切片：后端按 uuid 分段加锁，不同视频本来就并行 */
   function fragmentKey(video: MediaItem) {
@@ -455,13 +407,6 @@
     deleteAllTargets.value.length ? deleteAllTargets.value.join(', ') : '(none selected)'
   );
 
-  /** 失败原因要能看懂：把字节数换成 MB */
-  function sizeText(bytes?: number) {
-    if (!bytes) return '';
-    return bytes >= 1024 * 1024
-      ? `${(bytes / 1024 / 1024).toFixed(1)}MB`
-      : `${Math.max(1, Math.round(bytes / 1024))}KB`;
-  }
 
   /** n-upload 的自定义上传：一个视频一个 uuid（同时作为 SFTP 文件名），与旧 Dropzone 一致 */
   const uploadedNames = new Map<string, { name: string; owner: string }>();
@@ -472,7 +417,7 @@
   async function customUpload({ file, onProgress, onFinish, onError }: any) {
     const raw = file.file as File;
     if (raw && raw.size > maxFileSize) {
-      message.error(`「${raw.name}」${sizeText(raw.size)}，超过单个视频 ${MAX_UPLOAD_MB}MB 上限`, {
+      message.error(`「${raw.name}」${formatBytesCompact(raw.size)}，超过单个视频 ${MAX_UPLOAD_MB}MB 上限`, {
         duration: 6000,
       });
       onError();
@@ -494,7 +439,7 @@
     } catch (err: any) {
       // 拦截器已把 413/502 等翻译成人话，这里补上"哪个文件、多大"
       const reason = err?.message || '上传失败';
-      message.error(`「${raw?.name || '文件'}」${sizeText(raw?.size)} 上传失败：${reason}`, {
+      message.error(`「${raw?.name || '文件'}」${formatBytesCompact(raw?.size)} 上传失败：${reason}`, {
         duration: 6000,
       });
       onError();
@@ -763,50 +708,8 @@
       }
     }
 
-    .media-upload {
-      display: block;
-      margin-bottom: 20px;
-
-      :deep(.n-upload-trigger) {
-        display: block;
-      }
-
-      /* 旧页 .dropzone.well：20px 内边距、#f5f5f5 底、1px #e3e3e3 实线、10px 圆角、最小 150px */
-      :deep(.n-upload-dragger) {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        box-sizing: border-box;
-        min-height: 150px;
-        padding: 20px;
-        background-color: #f5f5f5;
-        border: 1px solid #e3e3e3;
-        border-radius: 10px;
-      }
-    }
 
     /* 旧页 .dz-message 实测：24px/#393939、行高 32px */
-    .dz-message {
-      font-size: 24px;
-      line-height: 32px;
-      color: #393939;
-      text-align: center;
-
-      .dz-drop {
-        font-size: 36px;
-        font-weight: 700;
-        color: #555;
-      }
-
-      .dz-hint {
-        font-size: 19.2px;
-        color: #777;
-      }
-
-      .dz-cloud {
-        margin-top: 4px;
-      }
-    }
 
     /* 与 Gallery 同款筛选区：owner 多选与搜索框同一行、同一高度 */
     .media-filter {
@@ -990,21 +893,7 @@
         }
       }
 
-      .media-upload {
-        :deep(.n-upload-dragger) {
-          background-color: var(--ace-head-bg);
-          border-color: var(--ace-border);
-        }
-      }
 
-      .dz-message {
-        color: var(--ace-text);
-
-        .dz-drop,
-        .dz-hint {
-          color: var(--ace-text-weak);
-        }
-      }
 
       .ace-thumbnails > li {
         background-color: var(--ace-surface);
@@ -1015,52 +904,3 @@
 </style>
 
 <!-- 弹窗 teleport 到 body，拿不到 scoped 属性，只能写成非 scoped 规则 -->
-<style lang="less">
-  .ace-dialog {
-    .n-card-header {
-      padding: 15px 20px;
-      border-bottom: 1px solid #e5e5e5;
-    }
-
-    .n-card__content {
-      padding: 20px;
-    }
-
-    .n-card__footer {
-      padding: 15px 20px;
-      border-top: 1px solid #e5e5e5;
-    }
-  }
-
-  .ace-dialog-body {
-    font-size: 14px;
-    color: #333;
-  }
-
-  .ace-dialog-owner {
-    margin-top: 6px;
-    font-size: 12px;
-    color: #888;
-  }
-
-  .ace-dialog-actions {
-    display: flex;
-    gap: 8px;
-    justify-content: flex-end;
-  }
-
-  /* 暗色: 弹窗卡片分隔线与正文色 */
-  body.ace-dark .ace-dialog {
-    .n-card-header {
-      border-bottom-color: var(--ace-border);
-    }
-
-    .n-card__footer {
-      border-top-color: var(--ace-border);
-    }
-  }
-
-  body.ace-dark .ace-dialog-body {
-    color: var(--ace-text);
-  }
-</style>
