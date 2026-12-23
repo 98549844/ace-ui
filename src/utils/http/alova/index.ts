@@ -90,6 +90,30 @@ export const Alova = createAlova({
   },
   responded: {
     onSuccess: async (response, method) => {
+      // 非 2xx 先处理：nginx / 容器层错误（413 请求体过大、502 后端未起）返回的多是 HTML，
+      // 直接 response.json() 会抛 SyntaxError，页面只剩一个红叉、没有任何原因。
+      if (response.status >= 400) {
+        let detail = '';
+        try {
+          const body = await response.json();
+          detail = body?.message || body?.error || '';
+        } catch {
+          // 非 JSON（nginx 自带错误页），只按状态码给可读原因
+        }
+        if (!detail && response.status === 413) {
+          detail = `文件过大（HTTP 413），超过服务器允许的上传大小`;
+        }
+        if (!detail && response.status === 502) {
+          detail = `后端服务不可用（HTTP 502）`;
+        }
+        const errText = detail || `请求失败（HTTP ${response.status}）`;
+        if (method.meta?.showError !== false) {
+          // @ts-expect-error 全局挂载的 naive-ui discrete api
+          window.$message?.error(errText);
+        }
+        throw new Error(errText);
+      }
+
       const res = (response.json && (await response.json())) || response.body;
 
       // 是否返回原生响应头 比如：需要获取响应头时使用该属性
