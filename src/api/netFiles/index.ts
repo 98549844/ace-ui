@@ -272,8 +272,17 @@ export interface TrashItem {
   directory: boolean;
 }
 
-export function listTrash(params: { mount?: string } = {}) {
-  return guard(Alova.Get<TrashItem[]>('/rest/net/files/trash', { ...rawMeta, params }));
+/** 回收站列表分页结构（按删除时间倒序） */
+export interface TrashPage {
+  items: TrashItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  hasMore: boolean;
+}
+
+export function listTrash(params: { mount?: string; page?: number; pageSize?: number } = {}) {
+  return guard(Alova.Get<TrashPage>('/rest/net/files/trash', { ...rawMeta, params }));
 }
 
 export function restoreTrash(params: { mount?: string; ids: string[] }) {

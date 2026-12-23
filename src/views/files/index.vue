@@ -18,8 +18,9 @@
           <div
             class="tree-wrap"
             @contextmenu.prevent="openRootContextMenu"
-            @dragover.prevent
-            @drop.prevent="handleRootDrop"
+            @dragover.prevent="handleTreeAreaDragOver"
+            @dragleave="handleTreeAreaDragLeave"
+            @drop.prevent="handleTreeAreaDrop"
           >
             <!-- 首次加载：先占位，避免先闪 empty 图标 -->
             <div v-if="treeLoading && !treeData.length" class="files-placeholder">
@@ -173,10 +174,13 @@
               size="small"
               secondary
               type="error"
+              title="删除"
               :disabled="!selectedPaths.length"
               @click="confirmDelete(selectedPaths)"
             >
-              删除
+              <template #icon>
+                <n-icon :component="TrashOutline" />
+              </template>
             </n-button>
             <n-button size="small" secondary :disabled="!rootReady" @click="openForm('mkdir')">新建文件夹</n-button>
             <n-button size="small" secondary :disabled="!rootReady" @click="openForm('file')">新建文件</n-button>
@@ -186,7 +190,7 @@
               </template>
               下载
             </n-button>
-            <n-button size="small" type="primary" secondary :disabled="!rootReady" @click="openUpload">
+            <n-button size="small" type="primary" secondary :disabled="!rootReady" title="选择文件上传" @click="pickFilesToUpload">
               <template #icon>
                 <n-icon :component="CloudUploadOutline" />
               </template>
@@ -195,7 +199,7 @@
             <n-button size="small" quaternary :loading="listLoading" @click="refreshAll">刷新</n-button>
             <n-button size="small" quaternary title="回收站" @click="openTrash">
               <template #icon>
-                <n-icon :component="TrashOutline" />
+                <n-icon :component="ArchiveOutline" />
               </template>
               回收站
             </n-button>
@@ -205,7 +209,7 @@
             <!-- 打开的文件：图片预览 / 文本编辑 / 不支持的类型 -->
             <template v-if="opened">
               <n-space align="center" :size="8" style="margin-bottom: 8px" :wrap="false">
-                <n-button size="tiny" quaternary @click="closeOpened">
+                <n-button size="tiny" quaternary title="返回（Backspace）" @click="closeOpened">
                   <template #icon>
                     <n-icon :component="ArrowBackOutline" />
                   </template>
@@ -292,7 +296,7 @@
                   <n-space :size="8">
                     <n-button size="tiny" secondary @click="openForm('file')">新建文件</n-button>
                     <n-button size="tiny" secondary @click="openForm('mkdir')">新建文件夹</n-button>
-                    <n-button size="tiny" secondary type="primary" @click="openUpload">上传文件</n-button>
+                    <n-button size="tiny" secondary type="primary" @click="pickFilesToUpload">上传文件</n-button>
                   </n-space>
                 </template>
               </n-empty>
@@ -305,6 +309,7 @@
                       'is-cut': isCut(item),
                       'is-active': activePath === item.remotePath,
                       'is-selected': selectedPaths.includes(item.remotePath),
+                      'is-os-drop': osDropDir === item.remotePath,
                     }"
                     :data-path="item.remotePath"
                     :data-dir="item.directory ? '1' : '0'"
@@ -351,6 +356,7 @@
                     'is-cut': isCut(item),
                     'is-active': activePath === item.remotePath,
                     'is-selected': selectedPaths.includes(item.remotePath),
+                    'is-os-drop': osDropDir === item.remotePath,
                   }"
                   :data-path="item.remotePath"
                   :data-dir="item.directory ? '1' : '0'"
@@ -397,58 +403,7 @@
       </div>
     </div>
 
-    <!-- 上传弹窗：Dropzone 拖拽区（对齐 Gallery 那套）+ 逐文件进度，大文件自动切片 -->
-    <n-modal
-      v-model:show="uploadVisible"
-      preset="card"
-      class="files-upload-modal"
-      style="width: 620px"
-      title="上传文件"
-    >
-      <n-upload
-        v-model:file-list="uploadFiles"
-        multiple
-        :custom-request="customUpload"
-        class="files-upload"
-      >
-        <n-upload-dragger>
-          <div class="files-dz">
-            <!-- 图标按设计稿复刻：蓝色实心云 + 白色向上箭头，左侧带红色箭嘴 -->
-            <div class="files-dz-icon">
-              <svg class="files-dz-cloud" viewBox="0 0 640 512" aria-hidden="true">
-                <path
-                  fill="#4a8fd0"
-                  d="M144 480C64.5 480 0 415.5 0 336c0-62.8 40.2-116.2 96.2-135.9c-.1-2.7-.2-5.4-.2-8.1c0-88.4 71.6-160 160-160c59.3 0 111 32.2 138.7 80.2C409.9 102 428.3 96 448 96c53 0 96 43 96 96c0 12.2-2.3 23.8-6.4 34.6C596 238.4 640 290.1 640 352c0 70.7-57.3 128-128 128H144zm79-217c-9.4 9.4-9.4 24.6 0 33.9s24.6 9.4 33.9 0l39-39V392c0 13.3 10.7 24 24 24s24-10.7 24-24V257.9l39 39c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-80-80c-9.4-9.4-24.6-9.4-33.9 0l-80 80z"
-                />
-              </svg>
-            </div>
-            <div class="files-dz-title">
-              <svg class="files-dz-arrow" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  d="M6.4 3.6 19.8 12 6.4 20.4Z"
-                  fill="#e05a52"
-                  stroke="#ffffff"
-                  stroke-width="2.6"
-                  stroke-linejoin="round"
-                />
-              </svg>
-              <span>拖拽文件到这里，或点击选择</span>
-            </div>
-            <div class="files-dz-tip">
-              可一次选多个文件 · 单个超过 {{ Math.round(SINGLE_UPLOAD_LIMIT / 1024 / 1024) }}MB 自动按
-              {{ CHUNK_SIZE / 1024 / 1024 }}MB 切片上传
-            </div>
-          </div>
-        </n-upload-dragger>
-      </n-upload>
-
-      <template #footer>
-        <n-space align="center" justify="space-between" :wrap="false">
-          <n-text depth="3" style="font-size: 12px">目标目录：{{ currentPath }}{{ mountName ? `（${mountName}）` : '' }}</n-text>
-          <n-button size="small" @click="uploadVisible = false">关闭</n-button>
-        </n-space>
-      </template>
-    </n-modal>
+    <!-- 上传不再有弹窗: 「上传」按钮直接弹系统文件选择框(multi select), 拖拽直接落到目标目录 -->
 
     <!-- 指针拖拽时的浮动提示（原生 DnD 在 naive 树里会被内部 preventDefault 吃掉） -->
     <div
@@ -566,36 +521,70 @@
       </div>
     </n-modal>
 
-    <!-- 回收站: 删除默认进这里, 可还原 / 清空 -->
-    <n-modal v-model:show="trashVisible" preset="card" style="width: 620px" :title="`回收站（${trashItems.length}）`">
+    <!-- 回收站: 尺寸固定 + 列表内部滚动 + 页脚固定(条数再多也不会把按钮顶出屏幕) -->
+    <n-modal
+      v-model:show="trashVisible"
+      preset="card"
+      style="width: min(760px, 92vw)"
+      :title="`回收站（${trashTotal}）`"
+    >
       <n-spin :show="trashLoading">
         <div v-if="!trashItems.length" class="files-trash-empty">
           <n-text depth="3">回收站是空的</n-text>
         </div>
-        <n-list v-else hoverable>
-          <n-list-item v-for="item in trashItems" :key="item.id">
-            <div class="entry-row trash-row">
-              <n-icon :size="18" :component="item.directory ? FolderOutline : DocumentOutline" />
-              <n-text class="entry-name">{{ item.name }}</n-text>
-              <n-text depth="3" class="trash-path" :title="item.path">{{ item.path }}</n-text>
-              <n-text depth="3" style="font-size: 12px; width: 128px; text-align: right">
-                {{ formatTime(item.deletedAt) }}
-              </n-text>
-              <n-button size="tiny" secondary style="margin-left: 8px" @click="restoreOne(item)">还原</n-button>
+        <template v-else>
+          <!-- 批量操作条: 勾选若干项只还原这几项, 不用一条条点 -->
+          <div class="files-trash-bar">
+            <n-checkbox
+              :checked="trashAllSelected"
+              :indeterminate="trashSelected.length > 0 && !trashAllSelected"
+              @update:checked="toggleTrashSelectAll"
+            >
+              全选
+            </n-checkbox>
+            <n-text depth="3" style="font-size: 12px">已选 {{ trashSelected.length }} 项</n-text>
+            <n-text depth="3" style="font-size: 12px; margin-left: auto">
+              共 {{ trashTotal }} 项{{ trashHasMore ? `，已加载 ${trashItems.length}` : '' }}
+            </n-text>
+          </div>
+
+          <div class="files-trash-body">
+            <n-list hoverable>
+              <n-list-item v-for="item in trashItems" :key="item.id">
+                <div class="entry-row trash-row">
+                  <n-checkbox
+                    :checked="trashSelected.includes(item.id)"
+                    @update:checked="(checked: boolean) => toggleTrashSelect(item.id, checked)"
+                  />
+                  <n-icon :size="18" :component="item.directory ? FolderOutline : DocumentOutline" />
+                  <n-text class="entry-name">{{ item.name }}</n-text>
+                  <n-text depth="3" class="trash-path" :title="item.path">{{ item.path }}</n-text>
+                  <n-text depth="3" style="font-size: 12px; width: 128px; text-align: right">
+                    {{ formatTime(item.deletedAt) }}
+                  </n-text>
+                  <n-button size="tiny" secondary style="margin-left: 8px" @click="restoreOne(item)">还原</n-button>
+                </div>
+              </n-list-item>
+            </n-list>
+            <!-- 分页: 一次只取一页, 剩下的按需追加, 避免几千行一次渲染 -->
+            <div v-if="trashHasMore" class="files-trash-more">
+              <n-button size="small" quaternary :loading="trashLoadingMore" @click="loadMoreTrash">
+                加载更多（还有 {{ trashTotal - trashItems.length }} 项）
+              </n-button>
             </div>
-          </n-list-item>
-        </n-list>
+          </div>
+        </template>
       </n-spin>
       <template #footer>
-        <n-space justify="space-between" align="center" :wrap="false">
-          <n-text depth="3" style="font-size: 12px">回收站只保留最近的文件，清空后无法恢复</n-text>
-          <n-space :size="8" :wrap="false">
-            <n-button size="small" quaternary @click="trashVisible = false">关闭</n-button>
-            <n-button size="small" secondary :disabled="!trashItems.length" @click="restoreAll">全部还原</n-button>
-            <n-button size="small" type="error" secondary :disabled="!trashItems.length" @click="emptyAll">
-              清空回收站
-            </n-button>
-          </n-space>
+        <n-space justify="end" align="center" :size="8" :wrap="false">
+          <n-button size="small" quaternary @click="trashVisible = false">关闭</n-button>
+          <n-button size="small" secondary :disabled="!trashSelected.length" @click="restoreSelected">
+            还原选中（{{ trashSelected.length }}）
+          </n-button>
+          <n-button size="small" secondary :disabled="!trashItems.length" @click="restoreAll">全部还原</n-button>
+          <n-button size="small" type="error" secondary :disabled="!trashTotal" @click="emptyAll">
+            清空回收站
+          </n-button>
         </n-space>
       </template>
     </n-modal>
@@ -665,7 +654,6 @@
   import { computed, h, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
   import { NIcon, useDialog, useMessage } from 'naive-ui';
   import type { TreeOption } from 'naive-ui';
-  import type { UploadCustomRequestOptions, UploadFileInfo } from 'naive-ui';
   import { Ckeditor } from '@ckeditor/ckeditor5-vue';
   import {
     Alignment,
@@ -695,6 +683,7 @@
   import 'ckeditor5/ckeditor5.css';
   import {
     ArrowBackOutline,
+    ArchiveOutline,
     CloudDownloadOutline,
     CloudUploadOutline,
     CreateOutline,
@@ -1413,11 +1402,23 @@
       },
       onDragover: (event: DragEvent) => {
         event.preventDefault();
-        if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
+        const osFile = hasFiles(event);
+        if (osFile) osDropDir.value = raw?.directory ? raw.remotePath : null;
+        if (event.dataTransfer) event.dataTransfer.dropEffect = osFile ? 'copy' : 'move';
       },
       onDrop: (event: DragEvent) => {
         event.preventDefault();
         event.stopPropagation();
+        // 系统文件拖到树节点上: 目录 → 传到那个目录, 文件/根节点 → 当前目录
+        if (hasFiles(event)) {
+          const files = Array.from(event.dataTransfer?.files ?? []);
+          osDragOver.value = false;
+          osDragDepth = 0;
+          osDropDir.value = null;
+          const dir = raw?.directory && raw ? raw.remotePath : currentPath.value;
+          if (files.length && dir) void uploadFilesTo(dir, files);
+          return;
+        }
         void dropInto(raw && raw.directory ? raw.remotePath : null);
       },
       onDblclick: (event: MouseEvent) => {
@@ -1427,8 +1428,9 @@
           openEntry(raw);
           void expandNode(raw.remotePath);
         } else {
-          // 树里双击文件 = 重命名
-          openForm('rename', raw);
+          // 树里双击文件 = 与右侧列表一致: 可编辑 → 编辑器; 图片 → 预览; 不可编辑 → 提示不能编辑
+          // 重命名改走右键菜单 / F2
+          openEntry(raw);
         }
       },
     };
@@ -1636,6 +1638,34 @@
     void openFile(item);
   }
 
+  /** 双击不可编辑的文件时, 明确告诉用户「打不开编辑器」而不是静默无反应 */
+  const NON_EDITABLE_LABELS: Record<string, string> = {
+    doc: 'Word 文档', docx: 'Word 文档', rtf: 'RTF 文档',
+    xls: 'Excel 表格', xlsx: 'Excel 表格', ppt: 'PowerPoint 演示文稿', pptx: 'PowerPoint 演示文稿',
+    pdf: 'PDF 文件',
+    zip: '压缩包', rar: '压缩包', '7z': '压缩包', tar: '压缩包', gz: '压缩包',
+    exe: '可执行程序', dll: '动态库', so: '动态库',
+    mp3: '音频文件', mp4: '视频文件', mov: '视频文件', avi: '视频文件',
+    psd: 'PSD 文件', ai: 'Illustrator 文件', dwg: 'CAD 图纸',
+  };
+
+  function nonEditableLabel(item: SftpFileItem) {
+    return NON_EDITABLE_LABELS[extensionOf(item)] || '该二进制/未知类型文件';
+  }
+
+  function notifyNotEditable(item: SftpFileItem) {
+    dialog.warning({
+      title: '该文件不支持在线编辑',
+      content: `「${item.fileName}」是${nonEditableLabel(item)}，无法在编辑器中打开。可以下载后用本地应用编辑。`,
+      positiveText: '下载',
+      negativeText: '知道了',
+      // 知道了 / 右上角关闭 / 点下载: 都回到文件列表, 不把右侧留在「不支持预览」的提示页
+      onNegativeClick: () => doCloseOpened(),
+      onClose: () => doCloseOpened(),
+      onPositiveClick: () => downloadOne(item),
+    });
+  }
+
   async function openFile(item: SftpFileItem) {
     const reqId = ++fileReqId;
     opened.value = item;
@@ -1662,7 +1692,9 @@
     }
 
     if (!isTextFile(item)) {
+      // 不可编辑: 右侧保留文件信息(可下载), 同时弹窗说清楚原因
       openedKind.value = 'other';
+      notifyNotEditable(item);
       return;
     }
 
@@ -1826,8 +1858,8 @@
   }
 
   function handleRowDblClick(item: SftpFileItem) {
-    // 双击行(含文件名)统一打开: 目录 → 进去; 文本文件 → 95% 大编辑器; 图片 → 预览; 其它 → 提示下载
-    // 重命名不再占用双击, 走右键菜单 / F2 / 左树双击
+    // 双击行(含文件名)统一打开: 目录 → 进去; 文本文件 → 95% 大编辑器; 图片 → 预览; 其它 → 提示不能编辑
+    // 重命名不再占用双击, 走右键菜单 / F2
     openEntry(item);
   }
 
@@ -2215,18 +2247,80 @@
   }
 
   /** 拖到树的空白处 = 移动到根目录 */
-  function handleRootDrop() {
-    void dropInto(rootPath.value);
+  /**
+   * 左树区域的拖放（兜底层）。原生 HTML5 DnD 在 naive 树节点里会被组件内部的
+   * preventDefault 拦掉，所以这里不依赖节点的 drop 事件，而是按落点坐标反查目录
+   * （dropTargetAt），保证"松手在哪个目录上就传到哪个目录"一定生效。
+   */
+  function handleTreeAreaDragOver(event: DragEvent) {
+    if (!hasFiles(event)) return;
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    const dir = dropTargetAt(event.clientX, event.clientY);
+    osDropDir.value = dir;
+    const el = document.elementFromPoint(event.clientX, event.clientY) as HTMLElement | null;
+    const nodeEl = (el?.closest('.n-tree-node') ?? null) as HTMLElement | null;
+    const host = dir && nodeEl ? nodeEl : null;
+    if (host !== dropHoverEl) {
+      clearDropHover();
+      dropHoverEl = host;
+      dropHoverEl?.classList.add('is-drop-hover');
+    }
+  }
+
+  function handleTreeAreaDragLeave(event: DragEvent) {
+    if (!hasFiles(event)) return;
+    const to = event.relatedTarget as Node | null;
+    const self = event.currentTarget as HTMLElement | null;
+    if (to && self && self.contains(to)) return;
+    osDropDir.value = null;
+    clearDropHover();
+  }
+
+  function handleTreeAreaDrop(event: DragEvent) {
+    // 内部拖拽（树里把文件拖到目录上）= 移动
+    if (!hasFiles(event)) {
+      void dropInto(rootPath.value);
+      return;
+    }
+    // 系统文件拖进来 = 上传到落点目录
+    const files = Array.from(event.dataTransfer?.files ?? []);
+    const dir = dropTargetAt(event.clientX, event.clientY) || currentPath.value || rootPath.value;
+    osDragOver.value = false;
+    osDragDepth = 0;
+    osDropDir.value = null;
+    clearDropHover();
+    if (files.length && dir) void uploadFilesTo(dir, files);
   }
 
   /** 内容区里把行拖到某个文件夹行上 = 移动到那个文件夹 */
   function handleRowDragOver(event: DragEvent, item: SftpFileItem) {
+    // 系统文件拖进来: 落在目录行上就传到那个目录, 落在文件行上就传到当前目录
+    if (hasFiles(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+      osDropDir.value = item.directory ? item.remotePath : null;
+      osDragOver.value = true;
+      return;
+    }
     if (!item.directory) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
   }
 
   function handleRowDrop(event: DragEvent, item: SftpFileItem) {
+    if (hasFiles(event)) {
+      const files = Array.from(event.dataTransfer?.files ?? []);
+      event.preventDefault();
+      event.stopPropagation();
+      osDragOver.value = false;
+      osDragDepth = 0;
+      osDropDir.value = null;
+      // 松开时鼠标在哪个目录行上就传到哪个目录 —— 这才是 SFTP 客户端的行为
+      const dir = item.directory ? item.remotePath : currentPath.value;
+      if (files.length && dir) void uploadFilesTo(dir, files);
+      return;
+    }
     if (!item.directory) return;
     event.preventDefault();
     event.stopPropagation();
@@ -2509,7 +2603,7 @@
   }
 
   /* ============================================================
-   *  上传：Dropzone 弹窗 + 多文件 + 大文件切片（走 /uploadChunk + /finishUpload）
+   *  上传：系统文件选择框 / 系统拖入 + 多文件 + 大文件切片（走 /uploadChunk + /finishUpload）
    * ============================================================ */
 
   /** 一片多大：4MB 在 SFTP/HTTP 上都比较稳，太大容易在弱网里整片重传 */
@@ -2517,15 +2611,57 @@
   /** 小于这个尺寸直接一次传，省掉切片的 3 次往返 */
   const SINGLE_UPLOAD_LIMIT = 8 * 1024 * 1024;
 
-  const uploadVisible = ref(false);
-  const uploadFiles = ref<UploadFileInfo[]>([]);
-  /** 正在切片中的上传：弹窗关掉时要 abort 掉远端临时文件 */
-  const pendingChunks = new Map<string, { path: string; fileName: string }>();
-  let uploadClosing = false;
+  /** 「上传」按钮：不弹自定义弹窗，直接调系统文件选择框（支持多选），选完立刻开始传 */
+  function pickFilesToUpload() {
+    if (!rootReady.value || !currentPath.value) return;
+    const dir = currentPath.value;
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.style.display = 'none';
+    input.addEventListener('change', () => {
+      const files = Array.from(input.files ?? []);
+      input.remove();
+      if (files.length) void uploadFilesTo(dir, files);
+    });
+    // 用户点"取消"时 change 不触发, 这里只负责把临时 input 收掉
+    input.addEventListener('cancel', () => input.remove());
+    document.body.appendChild(input);
+    input.click();
+  }
 
-  function openUpload() {
-    uploadClosing = false;
-    uploadVisible.value = true;
+  /**
+   * 批量上传到指定目录（系统选择框和"拖进来"共用）。
+   * 并发由 MAX_CONCURRENT_UPLOADS 控制，进度用一个常驻 loading 提示汇总，不占屏幕中间。
+   */
+  async function uploadFilesTo(dir: string, files: File[]) {
+    if (!rootReady.value || !dir) return;
+    const mount = mountName.value || undefined;
+    const total = files.length;
+    let settled = 0;
+    let done = 0;
+    let failed = 0;
+    const label = total === 1 ? files[0].name : `${total} 个文件`;
+    const tip = message.loading(`正在上传 ${label}…`, { duration: 0 });
+    for (const file of files) {
+      await acquireUploadSlot();
+      try {
+        await uploadOne(file, dir, mount);
+        done += 1;
+      } catch (error) {
+        failed += 1;
+        message.error(`${file.name}: ${(error as Error).message || '上传失败'}`);
+      } finally {
+        releaseUploadSlot();
+        settled += 1;
+        if (total > 1) tip.content = `正在上传 ${label}（${settled}/${total}）…`;
+      }
+    }
+    tip.destroy();
+    if (done) message.success(`已上传 ${done} 个文件到 ${dir}${failed ? `，${failed} 个失败` : ''}`);
+    else if (failed) message.error('上传失败');
+    await refreshAfterChange(dir);
+    if (currentPath.value !== dir) await refreshAfterChange(currentPath.value);
   }
 
   /* ---- 上传并发闸门: 后端 SFTP 连接池默认只有 4 个 permit, 一次放十几个上传会互相打爆 ---- */
@@ -2569,7 +2705,6 @@
   async function uploadChunkWithRetry(payload: Parameters<typeof netFiles.uploadChunk>[0], retries = 3) {
     let lastError: unknown;
     for (let attempt = 0; attempt <= retries; attempt += 1) {
-      if (uploadClosing) throw new Error('上传已取消');
       try {
         await netFiles.uploadChunk(payload);
         return;
@@ -2584,7 +2719,7 @@
 
   /**
    * 真正的上传实现(单文件): 小文件走整包, 大文件按 CHUNK_SIZE 切片 + 断点续传。
-   * 弹窗上传(naive custom-request)和"把文件从系统拖进来"共用这一份。
+   * 中断(网络/超时/关页面)时保留已落盘的分片, 重传同名同大小文件会从断点继续。
    */
   async function uploadOne(
     raw: File,
@@ -2592,7 +2727,6 @@
     mount: string | undefined,
     onProgress?: (percent: number) => void,
   ) {
-    let chunkUploadId = '';
     try {
       if (raw.size <= SINGLE_UPLOAD_LIMIT) {
         onProgress?.(40);
@@ -2601,8 +2735,6 @@
         return;
       }
       const uploadId = stableUploadId(raw);
-      chunkUploadId = uploadId;
-      pendingChunks.set(uploadId, { path: dir, fileName: raw.name });
       const total = Math.ceil(raw.size / CHUNK_SIZE);
       // 先问一下远端已经收到多少字节(上次中断留下的临时文件), 从整片边界继续
       let received = 0;
@@ -2618,7 +2750,6 @@
       }
       let sent = startIndex * CHUNK_SIZE;
       for (let index = startIndex; index < total; index += 1) {
-        if (uploadClosing) throw new Error('上传已取消');
         const start = index * CHUNK_SIZE;
         const blob = raw.slice(start, Math.min(raw.size, start + CHUNK_SIZE));
         await uploadChunkWithRetry({
@@ -2635,61 +2766,15 @@
         sent += blob.size;
       }
       await netFiles.finishUpload({ mount, path: dir, fileName: raw.name, uploadId, size: raw.size });
-      pendingChunks.delete(uploadId);
       onProgress?.(100);
     } catch (error) {
-      if (chunkUploadId) {
-        pendingChunks.delete(chunkUploadId);
-        if (uploadClosing) {
-          // 用户主动关掉弹窗: 这才是"取消", 把远端临时文件清掉
-          await netFiles.abortUpload({ mount, path: dir, fileName: raw.name, uploadId: chunkUploadId }).catch(
-            () => undefined,
-          );
-        } else {
-          // 网络/超时之类: 保留已落盘的分片, 重新上传同一个文件会从断点继续(别删!)
-          message.warning(`${raw.name} 上传中断，已保留进度，重新上传同一文件可继续`);
-        }
+      // 网络/超时之类: 保留已落盘的分片, 重新上传同一个文件会从断点继续(别删!)
+      if (raw.size > SINGLE_UPLOAD_LIMIT) {
+        message.warning(`${raw.name} 上传中断，已保留进度，重新上传同一文件可继续`);
       }
       throw error;
     }
   }
-
-  async function customUpload(options: UploadCustomRequestOptions) {
-    const raw = options.file.file;
-    if (!raw) {
-      options.onError();
-      return;
-    }
-    const dir = currentPath.value;
-    const mount = mountName.value || undefined;
-    await acquireUploadSlot();
-    try {
-      await uploadOne(raw, dir, mount, (percent) => options.onProgress({ percent }));
-      message.success(`${raw.name} 已上传`);
-      options.onFinish();
-      // 刷新目标目录 + 当前正看着的目录(用户可能在上传途中切走了)
-      await refreshAfterChange(dir);
-      if (currentPath.value !== dir) await refreshAfterChange(currentPath.value);
-    } catch (error) {
-      options.onError();
-      message.error((error as Error).message || '上传失败');
-    } finally {
-      releaseUploadSlot();
-    }
-  }
-
-  /** 关弹窗：把还在切片的上传 abort 掉，避免远端留一堆 .uploading-* 临时文件 */
-  watch(uploadVisible, (visible) => {
-    if (visible) return;
-    uploadClosing = true;
-    const mount = mountName.value || undefined;
-    for (const [uploadId, info] of pendingChunks) {
-      // 真正兜底的是 uploadOne 的 catch，这里再补一刀，免得远端留临时文件
-      void netFiles.abortUpload({ mount, path: info.path, fileName: info.fileName, uploadId }).catch(() => undefined);
-    }
-    pendingChunks.clear();
-    uploadFiles.value = [];
-  });
 
   /* ============================================================
    *  搜索（当前目录递归）/ 上一级 / 回收站 / 系统文件拖入
@@ -2757,19 +2842,69 @@
     void loadDirectory(parentOf(currentPath.value));
   }
 
+  const TRASH_PAGE_SIZE = 200;
+
   const trashVisible = ref(false);
   const trashLoading = ref(false);
-  const trashItems = ref<Awaited<ReturnType<typeof netFiles.listTrash>>>([]);
+  const trashLoadingMore = ref(false);
+  const trashItems = ref<netFiles.TrashItem[]>([]);
+  const trashTotal = ref(0);
+  const trashHasMore = ref(false);
+  const trashSelected = ref<string[]>([]);
 
+  /** 打开/刷新回收站: 只拉第一页, 并清空勾选 */
   async function loadTrash() {
     trashLoading.value = true;
+    trashSelected.value = [];
     try {
-      trashItems.value = (await netFiles.listTrash({ mount: mountName.value || undefined })) ?? [];
+      const page = await netFiles.listTrash({
+        mount: mountName.value || undefined,
+        page: 1,
+        pageSize: TRASH_PAGE_SIZE,
+      });
+      trashItems.value = page?.items ?? [];
+      trashTotal.value = page?.total ?? 0;
+      trashHasMore.value = !!page?.hasMore;
     } catch (error) {
       message.error((error as Error).message || '读取回收站失败');
     } finally {
       trashLoading.value = false;
     }
+  }
+
+  /** 追加下一页, 已勾选的 id 保留(只追加不重排) */
+  async function loadMoreTrash() {
+    if (!trashHasMore.value || trashLoadingMore.value) return;
+    trashLoadingMore.value = true;
+    try {
+      const page = await netFiles.listTrash({
+        mount: mountName.value || undefined,
+        page: Math.floor(trashItems.value.length / TRASH_PAGE_SIZE) + 1,
+        pageSize: TRASH_PAGE_SIZE,
+      });
+      trashItems.value = [...trashItems.value, ...(page?.items ?? [])];
+      trashTotal.value = page?.total ?? trashTotal.value;
+      trashHasMore.value = !!page?.hasMore;
+    } catch (error) {
+      message.error((error as Error).message || '加载更多失败');
+    } finally {
+      trashLoadingMore.value = false;
+    }
+  }
+
+  function toggleTrashSelect(id: string, checked: boolean) {
+    const set = new Set(trashSelected.value);
+    if (checked) set.add(id);
+    else set.delete(id);
+    trashSelected.value = [...set];
+  }
+
+  const trashAllSelected = computed(
+    () => trashItems.value.length > 0 && trashSelected.value.length === trashItems.value.length,
+  );
+
+  function toggleTrashSelectAll(checked: boolean) {
+    trashSelected.value = checked ? trashItems.value.map((item) => item.id) : [];
   }
 
   function openTrash() {
@@ -2779,6 +2914,11 @@
 
   async function restoreOne(item: { id: string }) {
     await restoreIds([item.id]);
+  }
+
+  /** 还原勾选的若干项(保留其余, 区别于"全部还原") */
+  async function restoreSelected() {
+    await restoreIds([...trashSelected.value]);
   }
 
   async function restoreAll() {
@@ -2823,6 +2963,8 @@
 
   /* ---- 把系统里的文件直接拖进窗口上传 ---- */
   const osDragOver = ref(false);
+  /** 系统文件悬停在哪个目录上(用于高亮, 也决定松开时的目标) */
+  const osDropDir = ref<string | null>(null);
   let osDragDepth = 0;
 
   function hasFiles(event: DragEvent) {
@@ -2834,7 +2976,10 @@
   function guardGlobalDrop(event: DragEvent) {
     if (!hasFiles(event)) return;
     event.preventDefault();
-    if (event.type === 'drop') osDragOver.value = false;
+    if (event.type === 'drop') {
+      osDragOver.value = false;
+      osDropDir.value = null;
+    }
   }
 
   function onPaneDragEnter(event: DragEvent) {
@@ -2848,46 +2993,99 @@
     // 必须 preventDefault 才能收到 drop
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    // 走到这里说明不在目录行上(行上的 dragover 会 stopPropagation) → 目标是当前目录
+    osDropDir.value = null;
   }
 
   function onPaneDragLeave(event: DragEvent) {
     if (!hasFiles(event)) return;
     osDragDepth = Math.max(0, osDragDepth - 1);
-    if (!osDragDepth) osDragOver.value = false;
+    if (!osDragDepth) {
+      osDragOver.value = false;
+      osDropDir.value = null;
+    }
   }
 
   async function onPaneDrop(event: DragEvent) {
     const files = Array.from(event.dataTransfer?.files ?? []);
     osDragOver.value = false;
     osDragDepth = 0;
+    osDropDir.value = null;
     if (!files.length) return;
     event.preventDefault();
     event.stopPropagation();
     if (!rootReady.value || !currentPath.value) return;
-    const dir = currentPath.value;
-    const mount = mountName.value || undefined;
-    let done = 0;
-    let failed = 0;
-    for (const file of files) {
-      await acquireUploadSlot();
-      try {
-        await uploadOne(file, dir, mount);
-        done += 1;
-      } catch {
-        failed += 1;
-      } finally {
-        releaseUploadSlot();
-      }
-    }
-    if (done) message.success(`已上传 ${done} 个文件${failed ? `，${failed} 个失败` : ''}`);
-    else if (failed) message.error('上传失败');
-    await refreshAfterChange(dir);
-    if (currentPath.value !== dir) await refreshAfterChange(currentPath.value);
+    await uploadFilesTo(currentPath.value, files);
   }
 
   /* ============================================================
    *  键盘快捷键（Ctrl+C/X/V、Delete、F2）
    * ============================================================ */
+
+  /**
+   * 左树方向键移动光标（循环）：在最顶的文件上再按 ↑ 会落到底部最后一项，到底再按 ↓ 回到顶部。
+   * ← 折叠目录 / 退回父级，→ 展开目录 / 进第一个子项，Enter 打开。
+   */
+  function moveTreeCursor(key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight') {
+    const keys = flattenVisibleKeys();
+    if (!keys.length) return;
+    const currentKey = selectedKeys.value.length === 1 ? String(selectedKeys.value[0]) : '';
+    const current = keys.indexOf(currentKey);
+    const last = keys.length - 1;
+
+    if (key === 'ArrowUp') {
+      // 循环：在第一位再按上 → 最后一位
+      selectTreeKey(keys[current <= 0 ? last : current - 1]);
+      return;
+    }
+    if (key === 'ArrowDown') {
+      // 循环：在最后一位再按下 → 第一位
+      selectTreeKey(keys[current < 0 || current >= last ? 0 : current + 1]);
+      return;
+    }
+
+    if (!currentKey) return;
+    const item = findItemInTree(currentKey);
+    const isDir = !!item?.directory;
+
+    if (key === 'ArrowRight') {
+      if (!isDir) return;
+      if (!expandedKeys.value.includes(currentKey)) {
+        // 收起状态：先展开，光标不动（和资源管理器一致）
+        void expandNode(currentKey);
+        return;
+      }
+      const children = findTreeNode(currentKey)?.children as TreeOption[] | undefined;
+      if (children?.length) selectTreeKey(String(children[0].key));
+      return;
+    }
+
+    // ArrowLeft：已展开的目录先收起，否则回到父级
+    if (isDir && expandedKeys.value.includes(currentKey)) {
+      expandedKeys.value = expandedKeys.value.filter((k) => k !== currentKey);
+      return;
+    }
+    const parent = parentOf(currentKey);
+    if (parent && parent !== currentKey && keys.includes(parent)) selectTreeKey(parent);
+  }
+
+  /** 选中树节点并把右工作区带过去（不自动展开子项，避免方向键一路展开） */
+  function selectTreeKey(key: string) {
+    selectedKeys.value = [key];
+    activePanel.value = 'tree';
+    lastTreeAnchor.value = key;
+    const item = findItemInTree(key);
+    if (item) {
+      if (item.directory) void loadDirectory(item.remotePath);
+      else activePath.value = item.remotePath;
+    } else if (key === rootPath.value) {
+      void loadDirectory(rootPath.value);
+    }
+    const el = document.querySelector(
+      `.tree-wrap [data-path="${CSS.escape(key)}"]`,
+    ) as HTMLElement | null;
+    el?.scrollIntoView({ block: 'nearest' });
+  }
 
   function isTypingTarget(event: KeyboardEvent) {
     const el = event.target as HTMLElement | null;
@@ -2897,14 +3095,110 @@
     return tag === 'input' || tag === 'textarea' || el.isContentEditable;
   }
 
+  /** 网格视图一行的列数(按第一个元素所在的 offsetTop 数同排元素)，列表视图恒为 1 */
+  function currentGridColumns() {
+    if (viewMode.value !== 'grid') return 1;
+    const grid = document.querySelector('.files-grid');
+    const first = grid?.firstElementChild as HTMLElement | null;
+    if (!grid || !first) return 1;
+    const top = first.offsetTop;
+    let cols = 0;
+    for (const child of Array.from(grid.children)) {
+      if ((child as HTMLElement).offsetTop !== top) break;
+      cols += 1;
+    }
+    return Math.max(1, cols);
+  }
+
+  /**
+   * 方向键移动"当前选中项"(光标)：上下按行跳(网格)或按项跳(列表)，左右按项跳。
+   * 移动的同时把选中集合同步成单选项——和资源管理器/其它文件管理器的手感一致。
+   */
+  function moveActiveCursor(key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight') {
+    const list = items.value;
+    if (!list.length) return;
+    const current = list.findIndex((i) => i.remotePath === activePath.value);
+    let next = current;
+    if (current < 0) {
+      // 还没有光标：向下/向右落第一项，向上/向左落最后一项
+      next = key === 'ArrowUp' || key === 'ArrowLeft' ? list.length - 1 : 0;
+    } else if (key === 'ArrowLeft') {
+      next = current - 1;
+    } else if (key === 'ArrowRight') {
+      next = current + 1;
+    } else {
+      const step = currentGridColumns();
+      next = key === 'ArrowUp' ? current - step : current + step;
+    }
+    next = Math.min(list.length - 1, Math.max(0, next));
+    const item = list[next];
+    activePanel.value = 'list';
+    activePath.value = item.remotePath;
+    lastAnchorPath.value = item.remotePath;
+    if (!multiMode.value) selectedPaths.value = [item.remotePath];
+    // 让光标那一项滚进可视区(只查右工作区, 免得命中左树里的同名节点)
+    const el = document.querySelector(
+      `.files-pane--main [data-path="${CSS.escape(item.remotePath)}"]`,
+    ) as HTMLElement | null;
+    el?.scrollIntoView({ block: 'nearest' });
+  }
+
   function handleKeydown(event: KeyboardEvent) {
-    // Esc 退出编辑：未保存过就先弹确认（对话框打开时不再二次触发，交给对话框自己处理 Esc）
+    // Esc 退出编辑：有未保存修改就先弹确认（对话框打开时不再二次触发，交给对话框自己处理 Esc）
     if (event.key === 'Escape' && editorVisible.value) {
       event.preventDefault();
       if (!document.querySelector('.n-dialog')) closeEditor();
       return;
     }
     if (isTypingTarget(event)) return;
+    // Backspace = 界面上的「返回」: 正在看某个文件时退回目录列表(不进上一级, 那是 ↑ 按钮的事)
+    if (event.key === 'Backspace' && opened.value && !editorVisible.value) {
+      event.preventDefault();
+      closeOpened();
+      return;
+    }
+    // 方向键移动光标 / Enter 打开: 只在左右工作区里生效, 且没有弹窗挡着
+    const arrowKey =
+      event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'ArrowLeft' || event.key === 'ArrowRight';
+    if (!opened.value && !editorVisible.value && !document.querySelector('.n-modal, .n-dialog')) {
+      // 左树：↑↓ 循环移动(到底回顶/到顶回底)，←→ 折叠展开，Enter 打开
+      if (activePanel.value === 'tree' && (arrowKey || event.key === 'Enter')) {
+        if (arrowKey) {
+          event.preventDefault();
+          // 拦下冒泡，避免 naive 树自己的键盘处理再动一次光标
+          event.stopPropagation();
+          moveTreeCursor(event.key as 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight');
+          return;
+        }
+        if (!event.isComposing) {
+          const item = findItemInTree(String(selectedKeys.value[0] ?? ''));
+          if (item) {
+            event.preventDefault();
+            event.stopPropagation();
+            openEntry(item);
+            return;
+          }
+        }
+      }
+      // 右工作区：↑↓ 按行/按项移动，←→ 按项移动，Enter 打开
+      if (activePanel.value === 'list' && (arrowKey || event.key === 'Enter')) {
+        if (arrowKey) {
+          event.preventDefault();
+          moveActiveCursor(event.key as 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight');
+          return;
+        }
+        if (!event.isComposing) {
+          const target =
+            items.value.find((i) => i.remotePath === activePath.value) ??
+            items.value.find((i) => i.remotePath === selectedPaths.value[0]);
+          if (target) {
+            event.preventDefault();
+            openEntry(target);
+            return;
+          }
+        }
+      }
+    }
     const sel = selectionPaths();
     const paths = sel.length ? sel : activePath.value ? [activePath.value] : [];
     const ctrl = event.ctrlKey || event.metaKey;
@@ -2941,7 +3235,9 @@
     }
     if (event.key === 'F2' && paths.length === 1) {
       event.preventDefault();
-      const item = items.value.find((i) => i.remotePath === paths[0]);
+      // 选中项可能只在左树里(当前目录列表里没有), 所以要回落到树里找
+      const item =
+        items.value.find((i) => i.remotePath === paths[0]) ?? findItemInTree(paths[0]);
       if (item) openForm('rename', item);
       return;
     }
@@ -3288,9 +3584,11 @@
       }
     }
 
-    /* 拖拽经过的可放置文件夹 */
+    /* 拖拽经过的可放置文件夹（内部移动 + 系统文件拖入共用同一套高亮） */
     :deep(.n-tree-node.is-drop-hover .n-tree-node-content),
-    .entry-row.is-drop-hover {
+    .entry-row.is-drop-hover,
+    .entry-row.is-os-drop,
+    .grid-item.is-os-drop {
       background-color: rgba(64, 128, 255, 0.16);
       outline: 1px dashed rgba(64, 128, 255, 0.75);
       outline-offset: -1px;
@@ -3353,57 +3651,6 @@
 </style>
 
 <style lang="less">
-  /* 上传弹窗：modal 被 teleport 到 body，样式只能写全局 */
-  .files-upload-modal {
-    .files-upload {
-      .n-upload-dragger {
-        padding: 8px;
-      }
-    }
-
-    /* Dropzone 内容：图标 + 文案，纵向居中排列 */
-    .files-dz {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 6px;
-      padding: 8px 0;
-
-      .files-dz-icon {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        margin-bottom: 2px;
-      }
-
-      .files-dz-arrow {
-        width: 16px;
-        height: 16px;
-        flex: none;
-      }
-
-      .files-dz-cloud {
-        width: 54px;
-        height: 44px;
-        flex: none;
-      }
-
-      .files-dz-title {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        font-size: 15px;
-        line-height: 20px;
-        color: var(--n-text-color, #333);
-      }
-
-      .files-dz-tip {
-        font-size: 12px;
-        color: var(--n-text-color-3, #999);
-      }
-    }
-  }
-
   /* 指针拖拽时跟着光标的浮动标签 */
   .files-drag-ghost {
     position: fixed;
@@ -3645,6 +3892,28 @@
     display: flex;
     justify-content: center;
     padding: 40px 0;
+  }
+
+  /* 回收站列表区: 高度封顶 + 内部滚动, 条目少时自然矮, 条目多时也不撑高弹窗 */
+  .files-trash-body {
+    max-height: min(60vh, 520px);
+    overflow-y: auto;
+  }
+
+  /* 回收站批量操作条: 固定在列表上方, 不参与滚动 */
+  .files-trash-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 0 0 8px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--n-border-color, #efeff5);
+  }
+
+  .files-trash-more {
+    display: flex;
+    justify-content: center;
+    padding: 8px 0 4px;
   }
 </style>
 
