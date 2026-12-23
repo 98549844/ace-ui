@@ -1,6 +1,7 @@
 import './styles/tailwind.css';
 import './styles/index.less';
 import { createApp } from 'vue';
+import { installSecureContextPolyfills } from '@/utils/secureContext';
 import { setupNaiveDiscreteApi, setupDirectives } from '@/plugins';
 import { setupI18n } from '@/locales';
 import App from './App.vue';
@@ -8,6 +9,11 @@ import router, { setupRouter } from './router';
 import { setupStore } from '@/store';
 
 async function bootstrap() {
+  // 最先执行：补齐非安全上下文缺失的 API（crypto.randomUUID、navigator.clipboard 等）。
+  // 手机用 http://<局域网IP> 访问开发服务器时这些 API 是 undefined，
+  // 会在上传等 async 回调里抛错，且调用方收不到任何回调，表现为静默卡死。
+  installSecureContextPolyfills();
+
   const app = createApp(App);
 
   // 挂载状态管理

@@ -1,4 +1,5 @@
 import { Alova } from '@/utils/http/alova/index';
+import { uploadWithProgress } from '@/utils/http/xhrUpload';
 
 /**
  * Gallery 图片墙。后端出口是 `GalleryNaiveController`（/naive/gallery/*）。
@@ -38,11 +39,18 @@ export interface GalleryPage {
  * owners 可多选（逗号拼给后端）；ADMIN 不传 owners 时后端返回全部账号；
  * keyword 走后端 userAccount like（模糊、不区分大小写），输入 "ali" 也能命中 "im-alice"。
  */
-export function getGalleryImages(page: number, pageSize = 30, owners?: string[], keyword?: string) {
+export function getGalleryImages(
+  page: number,
+  pageSize = 30,
+  owners?: string[],
+  keyword?: string,
+  sort?: string
+) {
   // cacheFor: 0 关掉 GET 内存缓存：上传/旋转/删除后必须拿到最新列表，否则图墙不刷新
   const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
   if (owners && owners.length) query.set('owners', owners.join(','));
   if (keyword) query.set('keyword', keyword);
+  if (sort) query.set('sort', sort);
   return Alova.Get<GalleryPage>(`/naive/gallery/list?${query.toString()}`, { cacheFor: 0 });
 }
 
@@ -71,12 +79,18 @@ export function searchGalleryOwners(keyword: string) {
  * 上传单张图片。文件名沿用调用方传入的 uuid（与旧 Dropzone 一致），
  * owner 不传即上传到自己的 gallery 目录。
  */
-export function uploadGalleryImage(file: File, uuid: string, owner?: string) {
+export function uploadGalleryImage(
+  file: File,
+  uuid: string,
+  onProgress?: (percent: number) => void,
+  owner?: string
+) {
   const form = new FormData();
   form.append('files', file);
   form.append('uuid', uuid);
   if (owner) form.append('owner', owner);
-  return Alova.Post<string[]>('/naive/gallery/upload', form);
+  // 走 XHR 才能拿到上传进度（alova 的 fetch 适配器没有 onUploadProgress）
+  return uploadWithProgress<string[]>('/naive/gallery/upload', form, onProgress);
 }
 
 /** 删除单张图片，参数是完整文件名（含后缀） */
@@ -84,6 +98,13 @@ export function deleteGalleryImage(name: string, owner?: string) {
   const query = new URLSearchParams({ name });
   if (owner) query.set('owner', owner);
   return Alova.Delete<boolean>(`/naive/gallery/file?${query.toString()}`);
+}
+
+/** 批量删除（图墙多选）：names 逗号分隔，全部走同一个 owner */
+export function deleteGalleryImages(names: string[], owner?: string) {
+  const query = new URLSearchParams({ names: names.join(',') });
+  if (owner) query.set('owner', owner);
+  return Alova.Delete<string[]>(`/naive/gallery/files?${query.toString()}`);
 }
 
 /** 删除某个账号 gallery 下的全部图片，不传 owner 即删自己的 */

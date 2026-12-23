@@ -138,15 +138,18 @@
                   <n-icon :component="SearchOutline" />
                 </template>
               </n-input>
-              <!-- 视图模式：列表 / 网格 -->
-              <n-dropdown trigger="click" :options="viewOptions" @select="handleViewSelect">
-                <n-button size="tiny" secondary>
-                  <template #icon>
-                    <n-icon :component="viewMode === 'grid' ? GridOutline : ListOutline" />
-                  </template>
-                  {{ viewMode === 'grid' ? '网格' : '列表' }}
-                </n-button>
-              </n-dropdown>
+              <!-- 视图模式：只有列表 / 网格两种，点一下直接切（以后到 3 种以上再改回下拉让人选） -->
+              <n-button
+                size="tiny"
+                secondary
+                :title="viewMode === 'grid' ? '切换到列表视图' : '切换到网格视图'"
+                @click="toggleView"
+              >
+                <template #icon>
+                  <n-icon :component="viewMode === 'grid' ? GridOutline : ListOutline" />
+                </template>
+                {{ viewMode === 'grid' ? '网格' : '列表' }}
+              </n-button>
               <!-- 排序：字段 + 升降序 -->
               <n-dropdown trigger="click" :options="sortOptions" @select="handleSortSelect">
                 <n-button size="tiny" secondary>
@@ -223,13 +226,8 @@
                 </n-space>
               </n-space>
 
-              <!-- 图片：直接用 n-image -->
-              <div v-if="openedKind === 'image'" class="viewer-image">
-                <n-image :src="imageUrl" object-fit="contain" />
-              </div>
-
               <!-- 文本：编辑在独立的大窗口里(占页面 95%)，这里只提示 -->
-              <n-alert v-else-if="openedKind === 'text'" type="info" :bordered="false">
+              <n-alert v-if="openedKind === 'text'" type="info" :bordered="false">
                 <n-space align="center" :size="12">
                   <n-text>「{{ opened.fileName }}」已在编辑器窗口打开</n-text>
                   <n-button size="tiny" secondary @click="editorVisible = true">重新打开编辑器</n-button>
@@ -647,13 +645,26 @@
         <n-descriptions-item label="挂载点">{{ mountName }}</n-descriptions-item>
       </n-descriptions>
     </n-modal>
+
+    <!--
+      图片全屏预览：naive 的 n-image-preview 自带 上一张/下一张、左转/右转、原图尺寸、
+      放大/缩小、下载、关闭 共 9 个工具栏按钮，滚轮缩放 + 拖动 + 双击放大也都在组件里。
+      它没有删除，用 render-toolbar 把内置按钮原样摆回去、在下载前面插一个删除。
+    -->
+    <n-image-preview
+      v-model:show="previewShow"
+      :src="previewSrc"
+      :on-prev="previewList.length > 1 ? () => previewStep(-1) : undefined"
+      :on-next="previewList.length > 1 ? () => previewStep(1) : undefined"
+      :render-toolbar="renderPreviewToolbar"
+    />
   </div>
 </template>
 
 <script lang="ts" setup>
   import { computed, h, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
   import { NIcon, useDialog, useMessage } from 'naive-ui';
-  import type { TreeOption } from 'naive-ui';
+  import type { ImageRenderToolbarProps, TreeOption } from 'naive-ui';
   import { Ckeditor } from '@ckeditor/ckeditor5-vue';
   import {
     Alignment,
@@ -839,14 +850,13 @@
 
   /* ---------- 打开的文件 ---------- */
   const opened = ref<SftpFileItem | null>(null);
-  const openedKind = ref<'text' | 'image' | 'other'>('other');
+  const openedKind = ref<'text' | 'other'>('other');
   const textContent = ref('');
   const textOriginal = ref('');
   /** 打开文件/列目录的请求序号: 慢响应回来时如果已经不是最新一次, 直接丢弃(否则会串内容) */
   let fileReqId = 0;
   let listReqId = 0;
   const previewTruncated = ref(false);
-  const imageUrl = ref('');
   const saving = ref(false);
   /** 编辑大窗口（默认占页面 95%，可拖拽左上/右下角改变大小） */
   const editorVisible = ref(false);
@@ -1224,16 +1234,6 @@
   const sortKey = ref<SortKey>(storedSort.key);
   const sortAsc = ref<boolean>(storedSort.asc);
 
-  const viewOptions = computed(() => {
-    // 注意: 不要给 option 传 props, 会把 naive 内部挂的 onClick 覆盖掉, 点不动
-    const mark = (active: boolean) =>
-      active ? () => h(NIcon, { component: CheckmarkOutline }) : () => h(NIcon, { component: GridOutline, style: 'opacity:0' });
-    return [
-      { key: 'list', label: '列表', icon: mark(viewMode.value === 'list') },
-      { key: 'grid', label: '网格', icon: mark(viewMode.value === 'grid') },
-    ];
-  });
-
   const sortOptions = computed(() => {
     const check = (key: SortKey) => () =>
       sortKey.value === key ? h(NIcon, { component: CheckmarkOutline }) : null;
@@ -1248,8 +1248,9 @@
     ];
   });
 
-  function handleViewSelect(key: string) {
-    viewMode.value = key === 'grid' ? 'grid' : 'list';
+  /** 只有两种视图，直接对切；不做"先弹菜单再选"（3 种以上再改回下拉） */
+  function toggleView() {
+    viewMode.value = viewMode.value === 'grid' ? 'list' : 'grid';
     localStorage.setItem(VIEW_KEY, viewMode.value);
   }
 
@@ -1672,22 +1673,12 @@
     previewTruncated.value = false;
     textContent.value = '';
     textOriginal.value = '';
-    releaseImageUrl();
 
     if (isImageFile(item)) {
-      openedKind.value = 'image';
-      try {
-        // 票据直连: 大图不再整块进内存, 交给浏览器流式加载
-        const seq = ++fileReqId;
-        const url = await netFiles.signedFileUrl({
-          mount: mountName.value || undefined,
-          path: item.remotePath,
-        });
-        if (seq !== fileReqId) return;
-        imageUrl.value = url;
-      } catch (error) {
-        message.error((error as Error).message || '图片加载失败');
-      }
+      // 图片一律弹全屏预览器: 窄容器里等比缩放永远不如满屏看得清
+      opened.value = null;
+      openedKind.value = 'other';
+      openPreview(item);
       return;
     }
 
@@ -1730,11 +1721,123 @@
     }
   }
 
-  function releaseImageUrl() {
-    if (imageUrl.value) {
-      URL.revokeObjectURL(imageUrl.value);
-      imageUrl.value = '';
+  /* ---------- 图片全屏预览（n-image-preview） ---------- */
+  const previewShow = ref(false);
+  const previewSrc = ref('');
+  /** 同一目录里的图片：工具栏 ‹ › 在它们之间切，不用关掉再点下一张 */
+  const previewList = ref<SftpFileItem[]>([]);
+  const previewIndex = ref(0);
+  /** 切图时上一次的票据请求可能慢回来，序号对不上就丢掉，避免显示错图 */
+  let previewReqId = 0;
+
+  const previewCurrent = computed(() => previewList.value[previewIndex.value] || null);
+
+  async function loadPreviewSrc() {
+    const item = previewCurrent.value;
+    if (!item) {
+      previewSrc.value = '';
+      return;
     }
+    const seq = ++previewReqId;
+    try {
+      // 票据直连: 大图由浏览器流式加载, 不整块进内存
+      const url = await netFiles.signedFileUrl({
+        mount: mountName.value || undefined,
+        path: item.remotePath,
+      });
+      if (seq !== previewReqId) return;
+      previewSrc.value = url;
+    } catch (error) {
+      if (seq !== previewReqId) return;
+      message.error((error as Error).message || '图片加载失败');
+    }
+  }
+
+  /** 点图片 / 双击图片 / 右侧「全屏预览」都走这里 */
+  function openPreview(item: SftpFileItem) {
+    const images = items.value.filter((it) => !it.directory && isImageFile(it));
+    if (!images.length) return;
+    const index = images.findIndex((it) => it.remotePath === item.remotePath);
+    previewList.value = images;
+    previewIndex.value = index < 0 ? 0 : index;
+    previewShow.value = true;
+    void loadPreviewSrc();
+  }
+
+  /** ‹ › 首尾相接（和列表/树的键盘导航同一个习惯） */
+  function previewStep(delta: number) {
+    const total = previewList.value.length;
+    if (!total) return;
+    previewIndex.value = (previewIndex.value + delta + total) % total;
+    void loadPreviewSrc();
+  }
+
+  /** 工具栏里的删除（内置 9 个按钮没有删除，这里补一个；走回收站，可还原） */
+  function deleteFromPreview() {
+    const item = previewCurrent.value;
+    if (!item) return;
+    dialog.warning({
+      title: '移入回收站',
+      content: `「${item.fileName}」将移入回收站，可在回收站里还原。`,
+      positiveText: '移入回收站',
+      negativeText: '取消',
+      onPositiveClick: async () => {
+        try {
+          const result = await netFiles.deletePaths({
+            mount: mountName.value || undefined,
+            paths: [item.remotePath],
+            permanent: false,
+          });
+          if (result.failed?.length) {
+            message.error(result.failed[0].message || '删除失败');
+            return;
+          }
+          message.success('已移入回收站');
+          // 预览组里去掉这一张：还有图就停在当前位（或退到上一张），没了就关掉预览器
+          const rest = previewList.value.filter((it) => it.remotePath !== item.remotePath);
+          previewList.value = rest;
+          selectedPaths.value = selectedPaths.value.filter((path) => path !== item.remotePath);
+          if (!rest.length) {
+            previewShow.value = false;
+            previewSrc.value = '';
+          } else {
+            previewIndex.value = Math.min(previewIndex.value, rest.length - 1);
+            void loadPreviewSrc();
+          }
+          if (opened.value && opened.value.remotePath === item.remotePath) doCloseOpened();
+          await refreshAfterChange(currentPath.value);
+        } catch (error) {
+          message.error((error as Error).message || '删除失败');
+        }
+      },
+    });
+  }
+
+  /** 内置节点照原顺序摆，只在 download 前面插一个删除 */
+  function renderPreviewToolbar({ nodes }: ImageRenderToolbarProps) {
+    const remove = () =>
+      h(
+        NIcon,
+        {
+          size: 20,
+          title: '删除（移入回收站）',
+          style: 'cursor: pointer; margin: 0 6px; color: var(--n-toolbar-icon-color);',
+          onClick: deleteFromPreview,
+        },
+        { default: () => h(TrashOutline) }
+      );
+    return [
+      nodes.prev,
+      nodes.next,
+      nodes.rotateCounterclockwise,
+      nodes.rotateClockwise,
+      nodes.resizeToOriginalSize,
+      nodes.zoomOut,
+      nodes.zoomIn,
+      remove(),
+      nodes.download,
+      nodes.close,
+    ];
   }
 
   function closeOpened() {
@@ -1758,7 +1861,6 @@
     textContent.value = '';
     textOriginal.value = '';
     previewTruncated.value = false;
-    releaseImageUrl();
   }
 
   function resetEditing() {
@@ -3341,7 +3443,6 @@
     pathObserver?.disconnect();
     pathObserver = null;
     if (pathResizeTimer !== null) window.clearTimeout(pathResizeTimer);
-    releaseImageUrl();
   });
 </script>
 
@@ -3393,12 +3494,15 @@
         padding: 0;
       }
 
-      /* 网格视图：主流文件管理器的卡片式浏览 */
+    /* 网格视图：主流文件管理器的卡片式浏览 */
     .files-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-      gap: 6px;
-      padding: 4px 2px;
+      /* 定宽列 + 靠左排：用 minmax(...,1fr) 时格子会被拉宽，几项文件就被推到整个宽度上，
+         看起来每个图标的留白都很大。定宽 96px（原 120px 收窄 40%）后图标保持紧凑靠左 */
+      grid-template-columns: repeat(auto-fill, 96px);
+      justify-content: start;
+      gap: 4px;
+      padding: 2px 1px;
     }
 
     .grid-item {
@@ -3406,8 +3510,9 @@
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 4px;
-      padding: 12px 8px 8px;
+      gap: 2px;
+      /* 只收格子四周的留白，图标尺寸和字号不动 */
+      padding: 7px 5px 5px;
       border-radius: 6px;
       cursor: default;
       user-select: none;
@@ -3642,11 +3747,6 @@
       margin-bottom: 8px;
     }
 
-    .viewer-image {
-      display: flex;
-      justify-content: center;
-      padding: 8px 0;
-    }
   }
 </style>
 

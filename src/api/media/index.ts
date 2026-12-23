@@ -1,4 +1,5 @@
 import { Alova } from '@/utils/http/alova/index';
+import { uploadWithProgress } from '@/utils/http/xhrUpload';
 
 /**
  * Media 视频墙。后端出口是 `MediaNaiveController`（/naive/media/*）。
@@ -34,10 +35,17 @@ export interface MediaOwner {
 }
 
 /** 分页取视频：owners 多选（逗号分隔）只看这些账号；keyword 按 userAccount like 模糊筛账号 */
-export function getMediaVideos(page = 1, pageSize = 30, owners?: string[], keyword?: string) {
+export function getMediaVideos(
+  page = 1,
+  pageSize = 30,
+  owners?: string[],
+  keyword?: string,
+  sort?: string
+) {
   const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
   if (owners && owners.length) query.set('owners', owners.join(','));
   if (keyword) query.set('keyword', keyword);
+  if (sort) query.set('sort', sort);
   // 与 gallery 一样关掉 GET 内存缓存：切完片/删完必须拿到最新列表
   return Alova.Get<MediaPage>(`/naive/media/list?${query.toString()}`, { cacheFor: 0 });
 }
@@ -54,17 +62,20 @@ export function searchMediaOwners(keyword: string) {
 }
 
 /** 上传单个视频。旧页 Dropzone 每个文件带一个 uuid，落到自己的 media 目录 */
-export function uploadMedia(file: File, uuid: string) {
+export function uploadMedia(file: File, uuid: string, onProgress?: (percent: number) => void) {
   const form = new FormData();
   form.append('files', file);
   form.append('uuid', uuid);
-  return Alova.Post<string[]>('/naive/media/upload', form);
+  // 走 XHR 才能拿到上传进度（视频动辄几百 MB，只有转圈体验太差）
+  return uploadWithProgress<string[]>('/naive/media/upload', form, onProgress);
 }
 
 /** FFmpeg 切片（旧页的紫色 refresh 按钮）：SFTP 原片 -> 本地 HLS 缓存 + SFTP 缩略图 */
-export function fragmentMedia(name: string, owner?: string) {
+export function fragmentMedia(name: string, owner?: string, force = false) {
   const query = new URLSearchParams({ name });
   if (owner) query.set('owner', owner);
+  // force=true: 先清掉本地 HLS 缓存再重切(缓存坏了/缩略图不对时的手动出口)
+  if (force) query.set('force', 'true');
   return Alova.Get<MediaItem>(`/naive/media/fragment?${query.toString()}`, {
     cacheFor: 0,
     timeout: 600000,
@@ -85,8 +96,10 @@ export function deleteAllMedia(owner?: string) {
 }
 
 /** 缩略图地址：后端没有缩略图时会自己退回 default.jpg，前端不用分两种 URL */
-export function mediaThumbnailUrl(name: string, owner: string, token: string) {
+export function mediaThumbnailUrl(name: string, owner: string, token: string, version?: number) {
   const query = new URLSearchParams({ name, owner, token });
+  // v 只用于打破浏览器缓存：切片完成后缩略图内容会变，URL 不变会被 max-age 缓存住
+  if (version) query.set('v', String(version));
   return `/naive/media/thumbnail?${query.toString()}`;
 }
 

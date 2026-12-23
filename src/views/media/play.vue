@@ -11,7 +11,9 @@
     </div>
 
     <div class="play-row">
-      <div class="play-col-9">
+      <!-- 高度按"窗口高 - 本页页头 - 底部留白"实时算, 视频用 object-fit: contain 保持比例,
+           既铺满内容区又不遮住左侧菜单(仍在正常文档流里, 不是全屏浮层) -->
+      <div ref="stageEl" class="play-stage" :style="stageStyle">
         <div class="dplayer">
           <!-- 旧页用 DPlayer + hls.js; 这里保留同一套控制条能力(播放/音量/倍速/全屏)直接交给原生 video -->
           <video ref="videoEl" class="dplayer-video" controls autoplay playsinline />
@@ -37,16 +39,43 @@
   const token = computed(() => userStore.getToken);
 
   const videoEl = ref<HTMLVideoElement | null>(null);
+  const stageEl = ref<HTMLElement | null>(null);
+  const stageHeight = ref(0);
+  const stageStyle = computed(() => (stageHeight.value ? { height: `${stageHeight.value}px` } : {}));
   const error = ref('');
   let hls: Hls | null = null;
 
   const playId = computed(() => String(route.query.playId || ''));
+
+  /** 页头往下到窗口底部就是可用高度; 留 10px 底边, 最小 240px 防止窗口过矮时控件被压扁 */
+  function updateStageHeight() {
+    const el = stageEl.value;
+    if (!el) return;
+    const top = el.getBoundingClientRect().top;
+    stageHeight.value = Math.max(240, Math.round(window.innerHeight - top - 10));
+  }
+
+  /** 键盘 ←/Backspace 返回列表: Backspace 和浏览器"后退"直觉一致, 页面内优先自己处理 */
+  function onKeydown(event: KeyboardEvent) {
+    if (event.key !== 'Backspace') return;
+    const target = event.target as HTMLElement | null;
+    // 光标在输入框/可编辑区域里时让给输入框, 不要劫持删除键
+    const tag = target?.tagName?.toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || target?.isContentEditable) return;
+    event.preventDefault();
+    backToMedia();
+  }
 
   function backToMedia() {
     router.push('/media');
   }
 
   onMounted(() => {
+    updateStageHeight();
+    window.addEventListener('resize', updateStageHeight);
+    window.addEventListener('keydown', onKeydown);
+    // 页头/标签栏渲染完高度可能还在变, 再量一次
+    requestAnimationFrame(updateStageHeight);
     if (!playId.value) {
       error.value = 'missing playId';
       return;
@@ -73,6 +102,8 @@
   });
 
   onBeforeUnmount(() => {
+    window.removeEventListener('resize', updateStageHeight);
+    window.removeEventListener('keydown', onKeydown);
     hls?.destroy();
     hls = null;
   });
@@ -110,35 +141,29 @@
       }
     }
 
+    /* 播放区铺满内容区宽度(不含左侧菜单)，高度由 JS 按窗口实量，见 stageStyle */
     .play-row {
-      display: flex;
-      flex-wrap: wrap;
-      margin: 0 -12px;
+      display: block;
+      margin: 0;
     }
 
-    /* 旧页 #dplayer 是 col-sm-9 / height: 540px */
-    .play-col-9 {
-      flex: 0 0 75%;
-      max-width: 75%;
-      padding: 0 12px;
-    }
-
-    @media (max-width: 767px) {
-      .play-col-9 {
-        flex: 0 0 100%;
-        max-width: 100%;
-      }
+    .play-stage {
+      width: 100%;
+      min-width: 0;
     }
 
     .dplayer {
       position: relative;
-      height: 540px;
+      width: 100%;
+      height: 100%;
       background-color: #000;
     }
 
+    /* contain 而不是 cover: 竖屏/宽屏片源都按原比例完整显示，多出来的地方留黑边 */
     .dplayer-video {
       width: 100%;
       height: 100%;
+      object-fit: contain;
       background-color: #000;
     }
 

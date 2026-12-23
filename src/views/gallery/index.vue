@@ -60,39 +60,56 @@
       </n-collapse-item>
     </n-collapse>
 
-    <!-- 旧页仅 ADMIN 可见：搜索框 + owner 多选（旧版本搜索未完成，本轮补齐） -->
-    <div v-if="isAdmin" class="gallery-filter">
+    <div class="gallery-filter">
       <!-- ADMIN 的 owner 多选：决定"看谁/删谁"，默认值是自己；Delete All 也只作用于选中的这些账号 -->
-      <n-select
-        v-model:value="ownerDraft"
-        class="filter-owner"
-        multiple
-        filterable
-        clearable
-        :max-tag-count="2"
-        placeholder="All owners"
-        :options="ownerSelectOptions"
-        @search="onOwnerSearch"
-        @keyup.enter="applyOwners()"
-        @blur="applyOwners()"
-        @update:show="(show: boolean) => !show && applyOwners()"
-      />
-
-      <n-input-group class="filter-search">
-        <n-input
-          v-model:value="keyword"
+      <template v-if="isAdmin">
+        <n-select
+          v-model:value="ownerDraft"
+          class="filter-owner"
+          multiple
+          filterable
           clearable
-          placeholder="search user account"
-          @keyup.enter="applySearch"
-          @clear="applySearch"
+          :max-tag-count="2"
+          placeholder="All owners"
+          :options="ownerSelectOptions"
+          @search="onOwnerSearch"
+          @keyup.enter="applyOwners()"
+          @blur="applyOwners()"
+          @update:show="(show: boolean) => !show && applyOwners()"
         />
-        <n-button @click="applySearch">
-          <template #icon>
-            <n-icon :size="14"><i class="ace-fa">&#xf002;</i></n-icon>
-          </template>
-          Search
-        </n-button>
-      </n-input-group>
+
+        <n-input-group class="filter-search">
+          <n-input
+            v-model:value="keyword"
+            clearable
+            placeholder="search user account"
+            @keyup.enter="applySearch"
+            @clear="applySearch"
+          />
+          <n-button @click="applySearch">
+            <template #icon>
+              <n-icon :size="14"><i class="ace-fa">&#xf002;</i></n-icon>
+            </template>
+            Search
+          </n-button>
+        </n-input-group>
+      </template>
+
+      <n-select v-model:value="sort" class="filter-sort" :options="sortOptions" @update:value="reload" />
+
+      <n-button class="btn-select" size="small" @click="toggleSelectMode">
+        {{ selectMode ? 'Cancel' : 'Select' }}
+      </n-button>
+      <n-button
+        v-if="selectMode"
+        class="btn-delete-selected"
+        type="error"
+        size="small"
+        :disabled="!selectedKeys.length"
+        @click="showBatchDelete = true"
+      >
+        Delete selected ({{ selectedKeys.length }})
+      </n-button>
     </div>
 
     <div class="gallery-body">
@@ -100,17 +117,27 @@
            所以整面图墙放进一个 group，点任意缩略图即可前后浏览 -->
       <n-image-group :show-toolbar="true">
         <ul class="ace-thumbnails">
-          <li v-for="img in images" :key="`${img.owner}/${img.name}`" :class="img.owner">
-            <div class="thumb">
+          <li
+            v-for="img in images"
+            :key="`${img.owner}/${img.name}`"
+            :class="[img.owner, { picked: selectMode && isSelected(img) }]"
+          >
+            <div class="thumb" @click="onThumbClick(img)">
+              <!-- 尺寸交给栅格：宽度撑满单元格，正方形裁切，具体一行几张见 .ace-thumbnails -->
               <n-image
                 :src="imageUrl(img)"
                 :preview-src="previewUrl(img)"
-                :width="250"
-                :height="250"
+                :preview-disabled="selectMode"
+                width="100%"
+                height="100%"
                 object-fit="cover"
                 class="thumb-image"
               />
-              <div class="tools">
+              <!-- 多选态：勾选而不是打开大图 -->
+              <label v-if="selectMode" class="pick" @click.stop>
+                <n-checkbox :checked="isSelected(img)" @update:checked="(v: boolean) => setSelected(img, v)" />
+              </label>
+              <div v-if="!selectMode" class="tools">
                 <a href="javascript:void(0)" title="rotate left" @click="rotate(img, 'left')">
                   <n-icon :size="15"><i class="ace-fa">&#xf0e2;</i></n-icon>
                 </a>
@@ -129,6 +156,15 @@
           </li>
         </ul>
       </n-image-group>
+
+      <!-- 空态分两种：加载失败(可重试) vs 真的没有图 -->
+      <div v-if="!images.length && !loading" class="gallery-empty">
+        <template v-if="loadFailed">
+          图片列表加载失败。
+          <n-button text type="primary" @click="reload">Retry</n-button>
+        </template>
+        <template v-else>No photos yet.</template>
+      </div>
 
       <div ref="sentinel" class="load-sentinel">
         <n-spin v-if="loading" size="small" />
@@ -155,6 +191,24 @@
         </div>
       </template>
     </n-modal>
+      <n-modal
+        v-model:show="showBatchDelete"
+        preset="card"
+        class="ace-dialog"
+        style="width: 430px"
+        title="Delete selected photos."
+      >
+        <div class="ace-dialog-body">
+          <div>Are you sure delete {{ selectedKeys.length }} selected photo(s) ?</div>
+          <div class="ace-dialog-owner">owner: {{ selectedOwners.join(', ') || '-' }}</div>
+        </div>
+        <template #footer>
+          <div class="ace-dialog-actions">
+            <n-button :disabled="deletingSelected" @click="showBatchDelete = false">Cancel</n-button>
+            <n-button type="primary" :loading="deletingSelected" @click="doDeleteSelected">OK</n-button>
+          </div>
+        </template>
+      </n-modal>
     </div>
   </n-config-provider>
 </template>
@@ -163,6 +217,7 @@
   import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
   import {
     NButton,
+    NCheckbox,
     NCollapse,
     NCollapseItem,
     NConfigProvider,
@@ -183,6 +238,7 @@
   import {
     deleteAllGalleryImages,
     deleteGalleryImage,
+    deleteGalleryImages,
     getGalleryImages,
     getGalleryOwners,
     searchGalleryOwners,
@@ -190,6 +246,7 @@
     uploadGalleryImage,
     type GalleryItem,
   } from '@/api/gallery';
+  import { randomHexId } from '@/utils/secureContext';
 
   defineOptions({ name: 'GalleryPage' });
 
@@ -246,6 +303,56 @@
   const hasMore = ref(true);
   const showDeleteAll = ref(false);
   const deletingAll = ref(false);
+  /** 本次列表请求是否失败（区分"真的没有图"和"加载失败"） */
+  const loadFailed = ref(false);
+
+  /** 排序：默认按修改时间倒序；同秒上传的图靠后端补 name 次序键，翻页不会重复 */
+  const sort = ref<'time' | 'name' | 'size' | 'sizeAsc'>('time');
+  const sortOptions = [
+    { label: 'Newest first', value: 'time' },
+    { label: 'By name', value: 'name' },
+    { label: 'Largest first', value: 'size' },
+    { label: 'Smallest first', value: 'sizeAsc' },
+  ];
+
+  /** 多选删除（图墙单选/批量）：key = owner/name */
+  const selectMode = ref(false);
+  const selectedKeys = ref<string[]>([]);
+  const showBatchDelete = ref(false);
+  const deletingSelected = ref(false);
+
+  function keyOf(img: GalleryItem) {
+    return `${img.owner}/${img.name}`;
+  }
+
+  const selectedImages = computed(() =>
+    images.value.filter((img) => selectedKeys.value.includes(keyOf(img)))
+  );
+  const selectedOwners = computed(() => [...new Set(selectedImages.value.map((img) => img.owner))]);
+
+  function isSelected(img: GalleryItem) {
+    return selectedKeys.value.includes(keyOf(img));
+  }
+
+  function setSelected(img: GalleryItem, checked: boolean) {
+    const key = keyOf(img);
+    if (checked) {
+      if (!selectedKeys.value.includes(key)) selectedKeys.value = [...selectedKeys.value, key];
+    } else {
+      selectedKeys.value = selectedKeys.value.filter((one) => one !== key);
+    }
+  }
+
+  /** 多选态下点缩略图 = 勾选/取消，而不是打开大图 */
+  function onThumbClick(img: GalleryItem) {
+    if (!selectMode.value) return;
+    setSelected(img, !isSelected(img));
+  }
+
+  function toggleSelectMode() {
+    selectMode.value = !selectMode.value;
+    if (!selectMode.value) selectedKeys.value = [];
+  }
 
   /**
    * 弹窗还原 Bootstrap3：圆角 4px、标题 16px/700 #333、默认按钮白底 1px #ccc、
@@ -332,15 +439,40 @@
     loading.value = true;
     try {
       const next = reset ? 1 : page.value + 1;
-      const data = await getGalleryImages(next, 30, effectiveOwners.value, appliedKeyword.value || undefined);
+      const data = await getGalleryImages(
+        next,
+        30,
+        effectiveOwners.value,
+        appliedKeyword.value || undefined,
+        sort.value
+      );
       const items = data?.items || [];
       page.value = next;
-      images.value = reset ? items : [...images.value, ...items];
+      if (reset) {
+        images.value = items;
+      } else {
+        // 追加时按 owner/name 去重：翻页期间有人上传/删除会让同一张图跨页出现两次，
+        // 重复 key 会让 Vue 渲染错位（还会闪一下）
+        const seen = new Set(images.value.map((img) => keyOf(img)));
+        images.value = [...images.value, ...items.filter((img) => !seen.has(keyOf(img)))];
+      }
+      // 选中的图可能已被删/被过滤掉，清掉不再存在的 key
+      const alive = new Set(images.value.map((img) => keyOf(img)));
+      selectedKeys.value = selectedKeys.value.filter((key) => alive.has(key));
       // SFTP 侧没法做服务端分页，后端会给出命中范围的总数，用它判断还有没有下一页
       hasMore.value = images.value.length < (data?.total ?? 0);
+      loadFailed.value = false;
+    } catch {
+      // 拦截器已经提示过；这里只记录"这次是失败的"，用于空态显示 Retry
+      loadFailed.value = true;
     } finally {
       loading.value = false;
     }
+  }
+
+  /** 条件/排序变化后从头拉一遍 */
+  function reload() {
+    return loadPage(true);
   }
 
   /**
@@ -436,7 +568,10 @@
       : `${Math.max(1, Math.round(bytes / 1024))}KB`;
   }
 
-  async function customUpload({ file, onFinish, onError }: any) {
+  /** 正在上传的文件数：一批传完（归零）才刷新列表，避免 20 张图触发 40 次全量扫 SFTP */
+  let uploadsInFlight = 0;
+
+  async function customUpload({ file, onProgress, onFinish, onError }: any) {
     const raw = file.file as File;
     // 超限先在本页拦掉, 直接告诉用户"哪张、多大、上限多少", 不要只留一个红字
     if (raw && raw.size > maxFileSize) {
@@ -447,14 +582,21 @@
       onError();
       return;
     }
-    const uuid = crypto.randomUUID().replace(/-/g, '');
+    // 生成文件名放在 try 里: 这一步以前用 crypto.randomUUID(), 手机通过 http://<局域网IP>
+    // 打开时是非安全上下文, 该函数是 undefined -> 抛 TypeError -> n-upload 既没有 onFinish
+    // 也没有 onError, 表现成"进度永远停在 0、不报错、刷新没有文件". 现在改用 randomId() 兜底,
+    // 且异常也会走下面的 catch 给出提示.
+    uploadsInFlight += 1;
     try {
+      const uuid = randomHexId();
       // 上传只落到自己的 gallery 目录，ADMIN 也一样（不提供"替别人上传"入口）
-      const names = await uploadGalleryImage(raw, uuid);
+      // onProgress 走 XHR 的 upload.onprogress：n-upload 才能显示百分比而不是永远转圈
+      const names = await uploadGalleryImage(raw, uuid, (percent) => onProgress({ percent }));
       const name = names?.[0];
       if (name) {
         uploadedNames.set(file.id, { name, owner: myAccount.value });
       }
+      onFinish({ file });
     } catch (err: any) {
       // 拦截器已把 413/502 等翻译成人话了, 这里补上"哪张图", 不然只看到列变红
       const reason = err?.message || '上传失败';
@@ -462,13 +604,13 @@
         duration: 6000,
       });
       onError();
-      return;
+    } finally {
+      uploadsInFlight -= 1;
+      if (uploadsInFlight === 0) {
+        // 一批传完只刷一次列表 + owner 计数
+        await Promise.all([loadPage(true), loadOwners()]);
+      }
     }
-    // 旧页 Dropzone 上传成功后会立刻 loadImages()；刷新放在回调之前，
-    // 避免 onFinish 内部异常把图墙刷新一起吞掉
-    await loadPage(true);
-    await loadOwners();
-    onFinish({ file });
   }
 
   /** 旧页 Dropzone 的 removedfile：删掉上传列表里的一张，连带删掉服务端图片 */
@@ -512,10 +654,47 @@
   }
 
   async function remove(img: GalleryItem) {
-    await deleteGalleryImage(img.name, img.owner);
-    images.value = images.value.filter(
-      (item) => !(item.name === img.name && item.owner === img.owner)
-    );
+    try {
+      await deleteGalleryImage(img.name, img.owner);
+      images.value = images.value.filter((item) => keyOf(item) !== keyOf(img));
+      selectedKeys.value = selectedKeys.value.filter((key) => key !== keyOf(img));
+      // 下拉里的张数要跟着变，否则 Delete All/owner 计数会显示旧数字
+      await loadOwners();
+    } catch {
+      // 拦截器已提示原因；图墙保持原样，不要凭前端就把图"假装删掉"
+    }
+  }
+
+  /** 批量删除：一次请求带上所有 name（后端逐个删，幂等） */
+  async function doDeleteSelected() {
+    const targets = selectedImages.value;
+    if (!targets.length) {
+      showBatchDelete.value = false;
+      return;
+    }
+    deletingSelected.value = true;
+    try {
+      // 图墙可能跨多个 owner（ADMIN 全量视图），按 owner 分组各发一次批量删除
+      const byOwner = new Map<string, string[]>();
+      for (const img of targets) {
+        const list = byOwner.get(img.owner) || [];
+        list.push(img.name);
+        byOwner.set(img.owner, list);
+      }
+      for (const [owner, names] of byOwner) {
+        await deleteGalleryImages(names, owner);
+      }
+      const removed = new Set(targets.map((img) => keyOf(img)));
+      images.value = images.value.filter((img) => !removed.has(keyOf(img)));
+      selectedKeys.value = [];
+      showBatchDelete.value = false;
+      message.success(`已删除 ${removed.size} 张`);
+      await loadOwners();
+    } catch {
+      // 拦截器已提示；保留列表，用户可重试
+    } finally {
+      deletingSelected.value = false;
+    }
   }
 
   function confirmDeleteAll() {
@@ -541,6 +720,7 @@
       showDeleteAll.value = false;
       uploadedNames.clear();
       fileList.value = [];
+      selectedKeys.value = [];
       await loadPage(true);
       await loadOwners();
       // 被清空的账号可能不在下拉里了（张数归零），选中的值仍保留
@@ -709,8 +889,9 @@
 
     .gallery-filter {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 20px;
+      gap: 12px 20px;
       margin: 15px 0;
 
       /* ADMIN 的 owner 多选：与搜索框同一行、同一高度 */
@@ -721,60 +902,144 @@
 
       .filter-search {
         width: 25%;
-        min-width: 260px;
+        min-width: 240px;
+      }
+
+      .filter-sort {
+        width: 150px;
+      }
+
+      /* 多选模式与批量删除按钮靠右，和其他控件同一行 */
+      .btn-select {
+        margin-left: auto;
       }
     }
 
-    .gallery-body {
-      margin: 0 -12px;
+    /* 空态：真的没图 / 加载失败（后者带 Retry） */
+    .gallery-empty {
+      padding: 40px 0;
+      font-size: 14px;
+      color: #888;
+      text-align: center;
     }
 
+    .gallery-body {
+      margin: 0;
+    }
+
+    /*
+     * 图墙分两套尺寸，断点 767px（和项目里旧 Bootstrap 的 md 断点一致）：
+     *
+     * 电脑端(>767px)：沿用原先 config —— 每张固定 250px 的正方形，一行能放多少放多少，
+     *   显示器够大就让图片保持原来的大小，不再拉伸成 4 大格。
+     *
+     * 手机端(<=767px)：自适应 2~4 列。关键在 minmax 里的 max()：
+     *   - 下限 (100% - 36px) / 4 —— 即"最多 4 列"的占位宽度，把列数卡在 4；
+     *   - 下限 150px —— 最小可辨识尺寸，保证 320px 的老手机上也是 2 列，不会退成 1 列。
+     *   36px = 4 列时 3 个 gap 的总宽（gap 12px）。
+     *   实测：320~480px -> 2 列，480~700px -> 3 列，700px 以上 -> 4 列。
+     */
     .ace-thumbnails {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, 250px);
+      gap: 12px;
       margin: 0;
       padding: 0;
       list-style: none;
 
+      @media (max-width: 767px) {
+        grid-template-columns: repeat(
+          auto-fill,
+          minmax(max(150px, calc((100% - 36px) / 4)), 1fr)
+        );
+      }
+
       li {
         position: relative;
-        margin: 12px;
+        min-width: 0;
+        margin: 0;
         border: 1px solid #ddd;
         background-color: #fff;
         line-height: 0;
       }
 
+      /* 正方形裁切：高度跟着列宽走，行高自然对齐 */
       .thumb {
         position: relative;
         overflow: hidden;
+        aspect-ratio: 1 / 1;
       }
 
       .thumb-image {
         display: block;
+        width: 100%;
+        height: 100%;
+
+        /* n-image 内部那层 img 才是真正撑满的元素 */
+        :deep(img) {
+          width: 100%;
+          height: 100%;
+          object-fit: cover;
+        }
       }
 
-      /* 旧页 tools 悬浮在缩略图底部，默认半透明黑底 */
+      /*
+       * 操作条：默认收起，指着照片（hover）或键盘聚焦到里面时才浮出来。
+       * 用 flex + nowrap 保证 4 个图标永远一行；窄屏(2 列 ~150px)也放得下，
+       * 靠 space-evenly 自动分配间距，不靠 margin 硬撑（margin 叠起来会把第 4 个挤到下一行）。
+       * 收起时同时 pointer-events: none，避免透明条挡住点击图片打开大图。
+       */
+      /* 多选态的勾选框：左上角，始终可点（不吃 .tools 的 pointer-events 规则） */
+      .pick {
+        position: absolute;
+        top: 6px;
+        left: 6px;
+        display: inline-flex;
+        padding: 2px;
+        background-color: rgb(255 255 255 / 85%);
+        border-radius: 3px;
+        line-height: 1;
+      }
+
+      /* 选中：与 naive-ui primary 同色的描边，一眼能看出选了哪几张 */
+      li.picked {
+        outline: 2px solid #2d8cf0;
+        outline-offset: -2px;
+      }
+
       .tools {
         position: absolute;
         left: 0;
         right: 0;
         bottom: 0;
-        padding: 6px 0;
+        display: flex;
+        flex-flow: row nowrap;
+        align-items: center;
+        justify-content: space-evenly;
+        padding: 6px 2px;
         background-color: rgb(0 0 0 / 40%);
-        text-align: center;
         line-height: 1;
         opacity: 0;
+        pointer-events: none;
         transition: opacity 0.15s;
       }
 
-      li:hover .tools {
+      li:hover .tools,
+      li:focus-within .tools {
         opacity: 1;
+        pointer-events: auto;
       }
 
       .tools a {
-        display: inline-block;
-        margin: 0 8px;
+        display: inline-flex;
+        flex: 0 0 auto;
+        align-items: center;
+        justify-content: center;
+        /* 触屏上图标小、间距近，撑开点击区但不再影响布局（flex 里宽度固定为图标尺寸） */
+        padding: 4px;
+        margin: 0;
         color: #fff;
+        line-height: 1;
         text-decoration: none;
       }
 

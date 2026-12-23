@@ -60,38 +60,47 @@
         </n-collapse-item>
       </n-collapse>
 
-      <!-- 与 Gallery 同一套筛选：仅 ADMIN 可见的 owner 多选 + 按账号搜索 -->
-      <div v-if="isAdmin" class="media-filter">
-        <n-select
-          v-model:value="ownerDraft"
-          class="filter-owner"
-          multiple
-          filterable
-          clearable
-          :max-tag-count="2"
-          placeholder="All owners"
-          :options="ownerSelectOptions"
-          @search="onOwnerSearch"
-          @keyup.enter="applyOwners()"
-          @blur="applyOwners()"
-          @update:show="(show: boolean) => !show && applyOwners()"
-        />
-
-        <n-input-group class="filter-search">
-          <n-input
-            v-model:value="keyword"
+      <!-- 与 Gallery 同一套筛选：owner 多选/账号搜索仅 ADMIN；排序所有人可用 -->
+      <div class="media-filter">
+        <template v-if="isAdmin">
+          <n-select
+            v-model:value="ownerDraft"
+            class="filter-owner"
+            multiple
+            filterable
             clearable
-            placeholder="search user account"
-            @keyup.enter="applySearch"
-            @clear="applySearch"
+            :max-tag-count="2"
+            placeholder="All owners"
+            :options="ownerSelectOptions"
+            @search="onOwnerSearch"
+            @keyup.enter="applyOwners()"
+            @blur="applyOwners()"
+            @update:show="(show: boolean) => !show && applyOwners()"
           />
-          <n-button @click="applySearch">
-            <template #icon>
-              <n-icon :size="14"><i class="ace-fa">&#xf002;</i></n-icon>
-            </template>
-            Search
-          </n-button>
-        </n-input-group>
+
+          <n-input-group class="filter-search">
+            <n-input
+              v-model:value="keyword"
+              clearable
+              placeholder="search user account"
+              @keyup.enter="applySearch"
+              @clear="applySearch"
+            />
+            <n-button @click="applySearch">
+              <template #icon>
+                <n-icon :size="14"><i class="ace-fa">&#xf002;</i></n-icon>
+              </template>
+              Search
+            </n-button>
+          </n-input-group>
+        </template>
+
+        <n-select v-model:value="sort" class="filter-sort" :options="sortOptions" @update:value="reload" />
+
+        <!-- 一键切片当前列表里所有"未切片"的视频；串行跑，别把 CPU 打满 -->
+        <n-button class="btn-fragment-all" size="small" :disabled="!uploadedVideos.length || fragmenting.length > 0" @click="fragmentAll">
+          Fragment all ({{ uploadedVideos.length }})
+        </n-button>
       </div>
 
       <div class="media-row">
@@ -99,17 +108,32 @@
           <ul class="ace-thumbnails clearfix">
             <li v-for="video in videos" :key="`${video.owner}/${video.name}`">
               <a href="javascript:void(0)" class="play" @click="play(video)">
-                <img width="300" height="300" alt="300x300" :src="thumbUrl(video)" />
+                <img alt="thumbnail" :src="thumbUrl(video)" />
               </a>
+              <!-- 切片中的遮罩只盖住这一个格子，页面其他地方照常可用 -->
+              <div v-if="isFragmenting(video)" class="fragment-overlay">
+                <n-spin size="small" />
+                <span>Processing…</span>
+              </div>
               <div class="tools tools-bottom">
                 <a
                   v-if="video.status === 'uploaded'"
                   href="javascript:void(0)"
                   title="fragment"
-                  :class="{ disabled: fragmenting === video.name }"
+                  :class="{ disabled: isFragmenting(video) }"
                   @click="fragment(video)"
                 >
                   <n-icon :size="18" color="#9585bf"><i class="ace-fa">&#xf021;</i></n-icon>
+                </a>
+                <!-- 已切片也可以强制重切：缓存坏了/缩略图不对时的唯一出口(以前只能删本地目录) -->
+                <a
+                  v-else
+                  href="javascript:void(0)"
+                  title="re-fragment"
+                  :class="{ disabled: isFragmenting(video) }"
+                  @click="fragment(video, true)"
+                >
+                  <n-icon :size="18" color="#9585bf"><i class="ace-fa">&#xf0e2;</i></n-icon>
                 </a>
                 <a href="javascript:void(0)" title="delete" @click="confirmDelete(video)">
                   <n-icon :size="18" color="#d15b47"><i class="ace-fa">&#xf00d;</i></n-icon>
@@ -118,6 +142,14 @@
               <label class="text-info">&nbsp;&nbsp;&nbsp;{{ video.owner }}</label>
             </li>
           </ul>
+
+          <div v-if="!videos.length && !loading" class="media-empty">
+            <template v-if="loadFailed">
+              Media list failed to load.
+              <n-button text type="primary" @click="reload">Retry</n-button>
+            </template>
+            <template v-else>No videos yet.</template>
+          </div>
 
           <div ref="sentinel" class="load-sentinel">
             <n-spin v-if="loading" size="small" />
@@ -160,21 +192,6 @@
           </div>
         </template>
       </n-modal>
-
-      <!-- 旧页 loadingVideo() 的 "Media Streaming processing ..." 弹窗 -->
-      <n-modal
-        v-model:show="fragmentingModal"
-        preset="card"
-        class="ace-dialog"
-        style="width: 380px"
-        title="Media Streaming processing ..."
-        :closable="false"
-        :mask-closable="false"
-      >
-        <div class="ace-dialog-loading">
-          <n-spin size="small" />
-        </div>
-      </n-modal>
     </div>
   </n-config-provider>
 </template>
@@ -210,6 +227,7 @@
     uploadMedia,
     type MediaItem,
   } from '@/api/media';
+  import { randomHexId } from '@/utils/secureContext';
 
   defineOptions({ name: 'MediaPage' });
 
@@ -238,13 +256,26 @@
   const loading = ref(false);
   const page = ref(0);
   const hasMore = ref(true);
-  const fragmenting = ref('');
-  const fragmentingModal = ref(false);
+  const fragmenting = ref<string[]>([]);
   const showDelete = ref(false);
   const deleting = ref(false);
   const pending = ref<MediaItem | null>(null);
   const showDeleteAll = ref(false);
   const deletingAll = ref(false);
+  /** 本次列表请求是否失败（空态分"没视频"和"加载失败"） */
+  const loadFailed = ref(false);
+
+  /** 排序：同秒上传的视频靠后端补 name 次序键，翻页不会重复/漏 */
+  const sort = ref<'time' | 'name' | 'size' | 'sizeAsc'>('time');
+  const sortOptions = [
+    { label: 'Newest first', value: 'time' },
+    { label: 'By name', value: 'name' },
+    { label: 'Largest first', value: 'size' },
+    { label: 'Smallest first', value: 'sizeAsc' },
+  ];
+
+  /** 当前列表里还没切片的视频（"Fragment all" 的作用对象） */
+  const uploadedVideos = computed(() => videos.value.filter((video) => video.status !== 'fragment'));
 
   /** 输入框里的内容；回车或点 Search 才生效 */
   const keyword = ref('');
@@ -308,9 +339,20 @@
     },
   };
 
+  /** 切片中的视频（owner/name），支持多个视频同时切片：后端按 uuid 分段加锁，不同视频本来就并行 */
+  function fragmentKey(video: MediaItem) {
+    return `${video.owner}/${video.name}`;
+  }
+
+  function isFragmenting(video: MediaItem) {
+    return fragmenting.value.includes(fragmentKey(video));
+  }
+
   /** 缩略图：后端没有 thumbs 时会自己退回 default.jpg，未切片也显示占位图 */
   function thumbUrl(video: MediaItem) {
-    return mediaThumbnailUrl(video.name, video.owner, token.value);
+    // 带 v=lastModified 打破浏览器缓存：切片完成后缩略图从 default.jpg 换成真实封面，
+    // URL 不变的话浏览器会继续用缓存里的占位图（后端还有 Cache-Control: max-age=300）
+    return mediaThumbnailUrl(video.name, video.owner, token.value, video.lastModified);
   }
 
   async function loadPage(reset = false) {
@@ -318,14 +360,34 @@
     loading.value = true;
     try {
       const next = reset ? 1 : page.value + 1;
-      const data = await getMediaVideos(next, 30, effectiveOwners.value, appliedKeyword.value || undefined);
+      const data = await getMediaVideos(
+        next,
+        30,
+        effectiveOwners.value,
+        appliedKeyword.value || undefined,
+        sort.value
+      );
       const items = data?.items || [];
       page.value = next;
-      videos.value = reset ? items : [...videos.value, ...items];
+      if (reset) {
+        videos.value = items;
+      } else {
+        // 追加去重：翻页期间上传/删除会让同一条视频跨页出现两次（Vue 重复 key）
+        const seen = new Set(videos.value.map((video) => fragmentKey(video)));
+        videos.value = [...videos.value, ...items.filter((video) => !seen.has(fragmentKey(video)))];
+      }
       hasMore.value = videos.value.length < (data?.total ?? 0);
+      loadFailed.value = false;
+    } catch {
+      // 拦截器已提示；空态据此显示 Retry
+      loadFailed.value = true;
     } finally {
       loading.value = false;
     }
+  }
+
+  function reload() {
+    return loadPage(true);
   }
 
   function applySearch() {
@@ -404,7 +466,10 @@
   /** n-upload 的自定义上传：一个视频一个 uuid（同时作为 SFTP 文件名），与旧 Dropzone 一致 */
   const uploadedNames = new Map<string, { name: string; owner: string }>();
 
-  async function customUpload({ file, onFinish, onError }: any) {
+  /** 正在上传的文件数：一批传完（归零）才刷新，避免 10 个视频触发 20 次全量扫 SFTP */
+  let uploadsInFlight = 0;
+
+  async function customUpload({ file, onProgress, onFinish, onError }: any) {
     const raw = file.file as File;
     if (raw && raw.size > maxFileSize) {
       message.error(`「${raw.name}」${sizeText(raw.size)}，超过单个视频 ${MAX_UPLOAD_MB}MB 上限`, {
@@ -413,14 +478,19 @@
       onError();
       return;
     }
-    const uuid = crypto.randomUUID().replace(/-/g, '');
+    // 文件名这一代放在 try 内: crypto.randomUUID() 只在安全上下文(https/localhost)存在,
+    // 手机用 http://<局域网IP> 打开时是 undefined, 会抛错并让上传卡死没有任何提示.
+    uploadsInFlight += 1;
     try {
+      const uuid = randomHexId();
       // 上传只落到自己的 media 目录，ADMIN 也一样（不提供"替别人上传"入口）
-      const names = await uploadMedia(raw, uuid);
+      // onProgress 走 XHR 的 upload.onprogress（视频动辄几百 MB，只转圈没人知道还要多久）
+      const names = await uploadMedia(raw, uuid, (percent) => onProgress({ percent }));
       const name = names?.[0];
       if (name) {
         uploadedNames.set(file.id, { name, owner: myAccount.value });
       }
+      onFinish({ file });
     } catch (err: any) {
       // 拦截器已把 413/502 等翻译成人话，这里补上"哪个文件、多大"
       const reason = err?.message || '上传失败';
@@ -428,11 +498,13 @@
         duration: 6000,
       });
       onError();
-      return;
+    } finally {
+      uploadsInFlight -= 1;
+      if (uploadsInFlight === 0) {
+        // 一批传完只刷一次列表 + owner 计数
+        await Promise.all([loadPage(true), loadOwners()]);
+      }
     }
-    await loadPage(true);
-    await loadOwners();
-    onFinish({ file });
   }
 
   /** 旧页 removedfile：上传列表里删一条，连带删服务端视频 */
@@ -461,27 +533,52 @@
   }
 
   /** 旧页 .videoFragment：FFmpeg 切片，完成后换成真实缩略图并允许播放 */
-  async function fragment(video: MediaItem) {
-    if (fragmenting.value) return;
-    fragmenting.value = video.name;
-    fragmentingModal.value = true;
+  async function fragment(video: MediaItem, force = false) {
+    // 只挡"同一个视频重复点"，别的视频可以同时切片：后端按 uuid 分段加锁，不同视频本来就并行
+    const key = fragmentKey(video);
+    if (fragmenting.value.includes(key)) return;
+    fragmenting.value = [...fragmenting.value, key];
     try {
-      const updated = await fragmentMedia(video.name, video.owner);
+      const updated = await fragmentMedia(video.name, video.owner, force);
       const idx = videos.value.findIndex(
         (item) => item.name === video.name && item.owner === video.owner
       );
       if (idx >= 0 && updated) {
-        // 就地替换，thumbModified 变了才会重新拉缩略图（URL 里不带 v，浏览器缓存 5 分钟）
+        // 就地替换；lastModified 换成新时间，thumbUrl 里的 v 变了才会重新拉缩略图
         videos.value[idx] = { ...updated, lastModified: Date.now() };
       } else {
         await loadPage(true);
       }
       await loadOwners();
+      message.success(`「${video.name}」${force ? '重新切片' : '切片'}完成`);
     } catch (err: any) {
       message.error(`Fragment failed: ${err?.message || 'unknown error'}`, { duration: 6000 });
     } finally {
-      fragmenting.value = '';
-      fragmentingModal.value = false;
+      fragmenting.value = fragmenting.value.filter((item) => item !== key);
+    }
+  }
+
+  /**
+   * 一键切片当前列表里所有未切片视频。
+   * 串行：后端虽然按 uuid 分段锁能并行，但每个转码都是 CPU 密集，一起上会把机器拖死。
+   */
+  async function fragmentAll() {
+    const queue = [...uploadedVideos.value];
+    if (!queue.length) return;
+    let ok = 0;
+    let failed = 0;
+    for (const video of queue) {
+      try {
+        await fragment(video);
+        ok += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    if (failed) {
+      message.warning(`切片完成 ${ok} 个，失败 ${failed} 个（详见日志）`);
+    } else {
+      message.success(`已切片 ${ok} 个视频`);
     }
   }
 
@@ -500,6 +597,8 @@
       );
       showDelete.value = false;
       await loadOwners();
+    } catch {
+      // 拦截器已提示原因；保留列表与弹窗，用户可重试，不要"假删"
     } finally {
       deleting.value = false;
     }
@@ -614,6 +713,9 @@
 
     /* Ace panel 外观：1px #cdd8e3 边框、灰头 #f5f5f5，n-collapse 只提供折叠能力 */
     .media-collapse {
+      /* Delete All 是 float:right(旧页 pull-right)，这里必须 clear，
+         否则浮动的按钮会压在折叠面板头上，看起来像按钮长在 dropzone 里面 */
+      clear: both;
       margin-bottom: 20px;
 
       :deep(.n-collapse-item) {
@@ -709,8 +811,9 @@
     /* 与 Gallery 同款筛选区：owner 多选与搜索框同一行、同一高度 */
     .media-filter {
       display: flex;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 20px;
+      gap: 12px 20px;
       margin: 15px 0;
 
       .filter-owner {
@@ -722,20 +825,54 @@
         width: 25%;
         min-width: 260px;
       }
+
+      .filter-sort {
+        width: 150px;
+      }
+
+      /* "Fragment all" 靠右，与 gallery 的 Delete selected 同一位置逻辑 */
+      .btn-fragment-all {
+        margin-left: auto;
+      }
     }
 
-    /* 旧页 ace-thumbnails：li margin 2px + 2px #333 边框；tools-bottom 28px 高，hover 从 bottom:-30px 滑上来 */
+    /* 空态：真的没视频 / 加载失败（后者带 Retry） */
+    .media-empty {
+      padding: 40px 0;
+      font-size: 14px;
+      color: #888;
+      text-align: center;
+    }
+
+    /*
+     * 图墙分两套尺寸，断点 767px（和项目里旧 Bootstrap 的 md 断点一致）：
+     *
+     * 电脑端(>767px)：沿用原先 config —— 每张固定 300px 的正方形，一行放得下多少放多少，
+     *   不随窗口把图拉大，和旧页 <img width=300 height=300> 的观感一致。
+     *
+     * 手机端(<=767px)：与 Gallery 同一套自适应规则，一行 2~4 张：
+     *   320~480px -> 2 列，480~700px -> 3 列，700px 以上 -> 4 列。
+     */
     .ace-thumbnails {
-      display: flex;
-      flex-wrap: wrap;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, 300px);
+      gap: 6px;
       margin: 0;
       padding: 0;
       list-style: none;
 
+      @media (max-width: 767px) {
+        grid-template-columns: repeat(
+          auto-fill,
+          minmax(max(150px, calc((100% - 36px) / 4)), 1fr)
+        );
+      }
+
       > li {
         position: relative;
+        min-width: 0;
         overflow: hidden;
-        margin: 2px;
+        margin: 0;
         border: 2px solid #333;
         background-color: #fff;
         line-height: 0;
@@ -746,11 +883,12 @@
         position: relative;
       }
 
-      /* 旧页 <img width=300 height=300>：统一裁成正方形格子，竖屏视频也不会把行拉高 */
+      /* 缩略图撑满格子并保持正方形裁切，竖屏视频也不会把行拉高 */
       img {
         display: block;
-        width: 300px;
-        height: 300px;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 1 / 1;
         object-fit: cover;
       }
 
@@ -771,6 +909,27 @@
 
       > li:hover .tools-bottom {
         bottom: 0;
+      }
+
+      /* 切片中的单格遮罩：只压住这一张，其它视频照常可点、可播、可切片 */
+      .fragment-overlay {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        /* 只盖住缩略图区(正方形，尺寸随格子走)，下面的 owner 标签不被涂黑 */
+        aspect-ratio: 1 / 1;
+        z-index: 5;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        background-color: rgb(0 0 0 / 45%);
+        color: #fff;
+        font-size: 12px;
+        line-height: 1.2;
+        cursor: progress;
       }
 
       .tools a {
@@ -888,12 +1047,6 @@
     display: flex;
     gap: 8px;
     justify-content: flex-end;
-  }
-
-  .ace-dialog-loading {
-    display: flex;
-    justify-content: center;
-    padding: 6px 0;
   }
 
   /* 暗色: 弹窗卡片分隔线与正文色 */
