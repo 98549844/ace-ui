@@ -267,7 +267,11 @@
                       @click="jumpToHit(hit)"
                       @contextmenu.prevent.stop="openEntryContextMenu($event, hit)"
                     >
-                      <n-icon :size="18" :component="hit.directory ? FolderOutline : fileIcon(hit)" />
+                      <n-icon
+                        :size="18"
+                        :component="hit.directory ? Folder : fileIcon(hit)"
+                        :color="hit.directory ? dirColor(hit.fileName) : undefined"
+                      />
                       <n-text class="entry-name" :type="hit.directory ? 'primary' : undefined">
                         {{ hit.fileName }}
                       </n-text>
@@ -328,7 +332,11 @@
                       @update:checked="(checked: boolean) => toggleSelect(item, checked)"
                       @click.stop
                     />
-                    <n-icon :size="18" :component="item.directory ? FolderOutline : fileIcon(item)" />
+                    <n-icon
+                      :size="18"
+                      :component="item.directory ? Folder : fileIcon(item)"
+                      :color="item.directory ? dirColor(item.fileName) : undefined"
+                    />
                     <!-- 双击文件名不再拦截: 统一交给行的 dblclick, 目录→进入, 文件→打开 -->
                     <n-text class="entry-name" :type="item.directory ? 'primary' : undefined">
                       {{ item.fileName }}
@@ -379,8 +387,8 @@
                   />
                   <n-icon
                     :size="40"
-                    :component="item.directory ? FolderOutline : fileIcon(item)"
-                    :color="item.directory ? '#5b9bd5' : undefined"
+                    :component="item.directory ? Folder : fileIcon(item)"
+                    :color="item.directory ? dirColor(item.fileName) : undefined"
                   />
                   <n-text class="grid-name" :type="item.directory ? 'primary' : undefined">
                     {{ item.fileName }}
@@ -554,7 +562,11 @@
                     :checked="trashSelected.includes(item.id)"
                     @update:checked="(checked: boolean) => toggleTrashSelect(item.id, checked)"
                   />
-                  <n-icon :size="18" :component="item.directory ? FolderOutline : DocumentOutline" />
+                  <n-icon
+                    :size="18"
+                    :component="item.directory ? Folder : DocumentOutline"
+                    :color="item.directory ? dirColor(item.name) : undefined"
+                  />
                   <n-text class="entry-name">{{ item.name }}</n-text>
                   <n-text depth="3" class="trash-path" :title="item.path">{{ item.path }}</n-text>
                   <n-text depth="3" style="font-size: 12px; width: 128px; text-align: right">
@@ -701,8 +713,8 @@
     DocumentOutline,
     SearchOutline,
     TrashOutline,
+    Folder,
     FolderOpenOutline,
-    FolderOutline,
     ImageOutline,
     RefreshOutline,
     ArrowDownOutline,
@@ -1312,10 +1324,30 @@
     } as TreeOption;
   }
 
+  /** 左树里目录的实心图标配色：gallery 橙、media 蓝，其余文件夹灰（跟顶部菜单那种实心图标一致） */
+  const TREE_DIR_COLORS: Record<string, string> = {
+    gallery: '#f0a020',
+    media: '#2080f0',
+  };
+
+  /** 目录图标颜色（左树 / 列表 / 网格 / 回收站共用一套，避免两边不一致） */
+  function dirColor(name: string) {
+    return TREE_DIR_COLORS[(name || '').toLowerCase()] ?? 'var(--n-text-color-3)';
+  }
+
   function renderTreeIcon({ option }: { option: TreeOption }) {
     const raw = (option as TreeOption & { raw?: SftpFileItem }).raw;
     const isDir = raw ? raw.directory : !option.isLeaf;
-    return h(NIcon, { size: 16 }, { default: () => h(isDir ? FolderOutline : DocumentOutline) });
+    if (!isDir) {
+      return h(NIcon, { size: 22 }, { default: () => h(DocumentOutline) });
+    }
+    const name = (raw?.fileName ?? String(option.label ?? '')).toLowerCase();
+    // 实心 Folder（不是 FolderOutline）：灰色用主题变量，暗色模式下自动跟着变
+    return h(
+      NIcon,
+      { size: 22, color: TREE_DIR_COLORS[name] ?? 'var(--n-text-color-3)' },
+      { default: () => h(Folder) }
+    );
   }
 
   /**
@@ -1437,13 +1469,29 @@
     };
   }
 
+  /** 左树根目录下的固定顺序：gallery 第一、media 第二，其余仍按原来的规则排 */
+  const PINNED_ROOT_DIRS = ['gallery', 'media'];
+
+  /** 把指定名字的目录按 PINNED_ROOT_DIRS 的顺序提到前面（只认顶层目录，其余顺序不动） */
+  function pinRootDirs(entries: SftpFileItem[]): SftpFileItem[] {
+    const rest = [...entries];
+    const pinned: SftpFileItem[] = [];
+    for (const wanted of PINNED_ROOT_DIRS) {
+      const index = rest.findIndex((it) => it.directory && it.fileName.toLowerCase() === wanted);
+      if (index >= 0) pinned.push(...rest.splice(index, 1));
+    }
+    return [...pinned, ...rest];
+  }
+
   async function fetchChildren(path: string): Promise<TreeOption[]> {
     const page = await netFiles.listFiles({
       mount: mountName.value || undefined,
       path,
       pageSize: PAGE_SIZE,
     });
-    return sortEntries(page.items ?? []).map(toTreeNode);
+    const sorted = sortEntries(page.items ?? []);
+    // 只有根目录钉顺序（gallery / media 是这两个页面自己的目录，排最前面好找）
+    return (path === rootPath.value ? pinRootDirs(sorted) : sorted).map(toTreeNode);
   }
 
   async function handleLoadChildren(node: TreeOption) {
