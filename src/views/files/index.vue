@@ -1165,9 +1165,10 @@
   const VIEW_KEY = 'ace-files-view';
   const SORT_KEY = 'ace-files-sort';
 
+  /** 没存过偏好时默认用网格(用户偏好存下来后以存的为准) */
   function readStoredView(): ViewMode {
     const raw = localStorage.getItem(VIEW_KEY);
-    return raw === 'grid' ? 'grid' : 'list';
+    return raw === 'list' ? 'list' : 'grid';
   }
 
   function readStoredSort(): { key: SortKey; asc: boolean } {
@@ -1250,10 +1251,30 @@
     return [...list].sort(compareEntry);
   }
 
+  /** 顶层目录里的固定顺序：gallery → media → documents（左树与右侧工作区都遵守，不随排序按钮变化） */
+  const PINNED_ROOT_DIRS = ['gallery', 'media', 'documents'];
+
+  /** 把指定名字的目录按 PINNED_ROOT_DIRS 的顺序提到前面（其余顺序不动） */
+  function pinRootDirs(entries: SftpFileItem[]): SftpFileItem[] {
+    const rest = [...entries];
+    const pinned: SftpFileItem[] = [];
+    for (const wanted of PINNED_ROOT_DIRS) {
+      const index = rest.findIndex((it) => it.directory && it.fileName.toLowerCase() === wanted);
+      if (index >= 0) pinned.push(...rest.splice(index, 1));
+    }
+    return [...pinned, ...rest];
+  }
+
+  /** 某个目录的条目排序：根目录额外把 gallery / media 钉在最前，子目录不受影响 */
+  function sortForDir(list: SftpFileItem[], dirPath: string) {
+    const sorted = sortEntries(list);
+    return dirPath === rootPath.value ? pinRootDirs(sorted) : sorted;
+  }
+
   /** 原地重排当前列表（改排序条件后不用重新请求） */
   function applySort() {
     if (!items.value.length) return;
-    items.value = sortEntries(items.value);
+    items.value = sortForDir(items.value, currentPath.value);
   }
 
   /* ============================================================
@@ -1269,10 +1290,11 @@
     } as TreeOption;
   }
 
-  /** 左树里目录的实心图标配色：gallery 橙、media 蓝，其余文件夹灰（跟顶部菜单那种实心图标一致） */
+  /** 左树里目录的实心图标配色：gallery 橙、media 紫、documents 蓝，其余文件夹灰（跟顶部菜单那种实心图标一致） */
   const TREE_DIR_COLORS: Record<string, string> = {
     gallery: '#f0a020',
-    media: '#2080f0',
+    media: '#722ed1',
+    documents: '#2080f0',
   };
 
   /** 目录图标颜色（左树 / 列表 / 网格 / 回收站共用一套，避免两边不一致） */
@@ -1414,29 +1436,13 @@
     };
   }
 
-  /** 左树根目录下的固定顺序：gallery 第一、media 第二，其余仍按原来的规则排 */
-  const PINNED_ROOT_DIRS = ['gallery', 'media'];
-
-  /** 把指定名字的目录按 PINNED_ROOT_DIRS 的顺序提到前面（只认顶层目录，其余顺序不动） */
-  function pinRootDirs(entries: SftpFileItem[]): SftpFileItem[] {
-    const rest = [...entries];
-    const pinned: SftpFileItem[] = [];
-    for (const wanted of PINNED_ROOT_DIRS) {
-      const index = rest.findIndex((it) => it.directory && it.fileName.toLowerCase() === wanted);
-      if (index >= 0) pinned.push(...rest.splice(index, 1));
-    }
-    return [...pinned, ...rest];
-  }
-
   async function fetchChildren(path: string): Promise<TreeOption[]> {
     const page = await netFiles.listFiles({
       mount: mountName.value || undefined,
       path,
       pageSize: PAGE_SIZE,
     });
-    const sorted = sortEntries(page.items ?? []);
-    // 只有根目录钉顺序（gallery / media 是这两个页面自己的目录，排最前面好找）
-    return (path === rootPath.value ? pinRootDirs(sorted) : sorted).map(toTreeNode);
+    return sortForDir(page.items ?? [], path).map(toTreeNode);
   }
 
   async function handleLoadChildren(node: TreeOption) {
@@ -1583,7 +1589,7 @@
         pageSize: PAGE_SIZE,
       });
       if (reqId !== listReqId) return; // 已经切到别的目录了, 这次的结果丢掉
-      items.value = sortEntries(page.items ?? []);
+      items.value = sortForDir(page.items ?? [], currentPath.value);
       listLoaded.value = true;
       void hydrateThumbs(items.value);
       hasMore.value = !!page.hasMore;
@@ -1657,7 +1663,7 @@
         pageSize: PAGE_SIZE,
       });
       if (reqId !== listReqId) return;
-      items.value = sortEntries([...items.value, ...(page.items ?? [])]);
+      items.value = sortForDir([...items.value, ...(page.items ?? [])], currentPath.value);
       hasMore.value = !!page.hasMore;
       void hydrateThumbs(items.value);
     } catch (error) {
