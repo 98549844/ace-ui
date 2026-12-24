@@ -23,7 +23,7 @@
             @drop.prevent="handleTreeAreaDrop"
           >
             <!-- 首次加载：先占位，避免先闪 empty 图标 -->
-            <div v-if="treeLoading && !treeData.length" class="files-placeholder">
+            <div v-if="treeLoading && !treeData.length" class="files-placeholder files-placeholder--tree">
               <n-spin size="small" />
             </div>
             <!-- 根目录为空时不画树，直接给个空状态 -->
@@ -208,7 +208,7 @@
             </n-button>
           </n-space>
 
-          <n-spin :show="listLoading">
+          <n-spin :show="listLoading && listLoaded">
             <!-- 打开的文件：图片预览 / 文本编辑 / 不支持的类型 -->
             <template v-if="opened">
               <n-space align="center" :size="8" style="margin-bottom: 8px" :wrap="false">
@@ -289,7 +289,7 @@
               </template>
 
               <!-- 首次加载：先给个占位，不要先闪一下 empty 图标再变成文件列表 -->
-              <div v-else-if="listLoading && !items.length && !listLoaded" class="files-placeholder">
+              <div v-else-if="listLoading && !items.length && !listLoaded" class="files-placeholder files-placeholder--list">
                 <n-spin size="small" />
                 <n-text depth="3" style="font-size: 12px">正在读取目录…</n-text>
               </div>
@@ -410,11 +410,11 @@
                     :component="item.directory ? Folder : fileIcon(item)"
                     :color="item.directory ? dirColor(item.fileName) : undefined"
                   />
-                  <n-text class="grid-name" :type="item.directory ? 'primary' : undefined">
+                  <n-text class="grid-name">
                     {{ item.fileName }}
                   </n-text>
-                  <n-text depth="3" class="grid-meta">
-                    {{ item.directory ? '-' : formatBytes(item.size) }}
+                  <n-text v-if="!item.directory" depth="3" class="grid-meta">
+                    {{ formatBytes(item.size) }}
                   </n-text>
                 </div>
               </div>
@@ -3406,6 +3406,7 @@
       display: flex;
       align-items: stretch;
       width: 100%;
+
       /* 撑满可视区（卡片头 + 内容 + 页脚都在里面，内容区自己滚动） */
       height: calc(100vh - 140px);
       min-height: 420px;
@@ -3431,6 +3432,21 @@
 
     .files-pane--tree {
       flex: 0 0 auto;
+
+      /* 首次加载：卡片内容区变成纵向 flex，让占位块撑满整列（否则只贴在左上角） */
+      :deep(.n-card-content) {
+        display: flex;
+        flex-direction: column;
+      }
+    }
+
+    /* 左树首次加载：只在顶部水平居中，不做上下居中 */
+    .files-placeholder--tree {
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      min-height: 0;
+      padding: 40px 0 0;
     }
 
     .files-pane--main {
@@ -3445,6 +3461,7 @@
     /* 网格视图：主流文件管理器的卡片式浏览 */
     .files-grid {
       display: grid;
+
       /* 定宽列 + 靠左排：用 minmax(...,1fr) 时格子会被拉宽，几项文件就被推到整个宽度上，
          看起来每个图标的留白都很大。定宽 96px（原 120px 收窄 40%）后图标保持紧凑靠左 */
       grid-template-columns: repeat(auto-fill, 96px);
@@ -3459,6 +3476,7 @@
       flex-direction: column;
       align-items: center;
       gap: 2px;
+
       /* 只收格子四周的留白，图标尺寸和字号不动 */
       padding: 7px 5px 5px;
       border-radius: 6px;
@@ -3467,15 +3485,15 @@
       min-width: 0;
 
       &:hover {
-        background-color: var(--n-merged-color-hover, rgba(128, 128, 128, 0.12));
+        background-color: var(--n-merged-color-hover, rgb(128 128 128 / 12%));
       }
 
       &.is-active {
-        background-color: var(--n-item-color-active, rgba(128, 128, 128, 0.12));
+        background-color: var(--n-item-color-active, rgb(128 128 128 / 12%));
       }
 
       &.is-selected {
-        background-color: var(--n-merged-color-hover, rgba(64, 128, 255, 0.12));
+        background-color: var(--n-merged-color-hover, rgb(64 128 255 / 12%));
       }
 
       &.is-cut {
@@ -3483,8 +3501,8 @@
       }
 
       &.is-drop-hover {
-        background-color: rgba(64, 128, 255, 0.16);
-        outline: 1px dashed rgba(64, 128, 255, 0.75);
+        background-color: rgb(64 128 255 / 16%);
+        outline: 1px dashed rgb(64 128 255 / 75%);
         outline-offset: -1px;
       }
 
@@ -3500,7 +3518,7 @@
         height: 60px;
         object-fit: cover;
         border-radius: 4px;
-        background-color: var(--n-merged-color-hover, rgba(128, 128, 128, 0.08));
+        background-color: var(--n-merged-color-hover, rgb(128 128 128 / 8%));
       }
 
       .grid-name {
@@ -3528,6 +3546,12 @@
       gap: 8px;
       padding: 40px 0;
       min-height: 160px;
+    }
+
+    /* 右侧首次加载：整块下移到列表区上方，和提示文字拉开距离，避免 loading 压住文字 */
+    .files-placeholder--list {
+      padding-top: 88px;
+      gap: 16px;
     }
 
     /* 文件路径：段与段之间只留一个斜杠，贴近真实路径写法 */
@@ -3561,7 +3585,7 @@
       border-radius: 3px;
 
       &:hover {
-        background-color: var(--n-merged-color-hover, rgba(128, 128, 128, 0.12));
+        background-color: var(--n-merged-color-hover, rgb(128 128 128 / 12%));
       }
     }
 
@@ -3606,7 +3630,7 @@
         width: 2px;
         transform: translateX(-50%);
         border-radius: 2px;
-        background: var(--n-border-color, rgba(128, 128, 128, 0.3));
+        background: var(--n-border-color, rgb(128 128 128 / 30%));
         opacity: 0.6;
         transition:
           width 0.12s,
@@ -3618,12 +3642,15 @@
       &.is-active::before {
         width: 4px;
         opacity: 1;
-        background: rgba(168, 168, 168, 0.9);
+        background: rgb(168 168 168 / 90%);
       }
     }
 
     /* 树里的文件名不换行：宽度不够就省略号，拖宽了自然还原全名（title 里也有全名） */
     .tree-wrap {
+      flex: 1 1 auto;
+      min-height: 0;
+
       :deep(.n-tree-node) {
         min-width: 0;
         overflow: hidden;
@@ -3651,8 +3678,8 @@
     .entry-row.is-drop-hover,
     .entry-row.is-os-drop,
     .grid-item.is-os-drop {
-      background-color: rgba(64, 128, 255, 0.16);
-      outline: 1px dashed rgba(64, 128, 255, 0.75);
+      background-color: rgb(64 128 255 / 16%);
+      outline: 1px dashed rgb(64 128 255 / 75%);
       outline-offset: -1px;
     }
 
@@ -3681,18 +3708,19 @@
       align-items: center;
       gap: 10px;
       width: 100%;
+
       /* 内边距在行上（背景才能通到卡片两边），所以必须 border-box，否则内容宽 + padding 会把行撑出容器 */
       box-sizing: border-box;
       cursor: default;
       user-select: none;
 
       &.is-active {
-        background-color: var(--n-item-color-active, rgba(128, 128, 128, 0.12));
+        background-color: var(--n-item-color-active, rgb(128 128 128 / 12%));
       }
 
       /* 多选中的行：整行铺色，不再画描边（描边会像留了一圈白边） */
       &.is-selected {
-        background-color: var(--n-merged-color-hover, rgba(64, 128, 255, 0.12));
+        background-color: var(--n-merged-color-hover, rgb(64 128 255 / 12%));
       }
 
       &.is-cut {
@@ -3749,8 +3777,8 @@
     font-size: 12px;
     line-height: 18px;
     color: #fff;
-    background-color: rgba(70, 70, 70, 0.92);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
+    background-color: rgb(70 70 70 / 92%);
+    box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
     pointer-events: none;
     user-select: none;
   }
@@ -3785,6 +3813,7 @@
       flex: 1;
       flex-direction: column;
       min-height: 0;
+
       /* 不能 hidden：角落的缩放手把要能贴到卡片边框外面一点 */
       overflow: visible;
     }
@@ -3811,6 +3840,7 @@
       content: '';
       position: absolute;
       inset: 0;
+
       /* 斜线细一点，13px 里挤三条会糊成一团 */
       background-image: repeating-linear-gradient(
         -45deg,
@@ -3847,37 +3877,35 @@
   }
 
   /* 编辑区内部（CKEditor / 源码 textarea 撑满 + 可滚动） */
-  .files-editor-body {
-    .ck.ck-editor {
-      display: flex;
-      flex: 1;
-      flex-direction: column;
-      width: 100%;
-      min-height: 0;
-    }
+  .files-editor-body .ck.ck-editor {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    width: 100%;
+    min-height: 0;
+  }
 
-    .ck.ck-editor__main {
-      flex: 1;
-      min-height: 0;
-      overflow-y: auto;
-    }
+  .files-editor-body .ck.ck-editor__main {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
 
-    .ck-editor__editable_inline {
-      min-height: 100%;
-      max-height: none;
-    }
+  .files-editor-body .ck-editor__editable_inline {
+    min-height: 100%;
+    max-height: none;
+  }
 
-    .viewer-text {
-      flex: 1;
-      min-height: 0;
-      font-family: var(--n-font-family-mono, monospace);
-      font-size: 13px;
-    }
+  .files-editor-body .viewer-text {
+    flex: 1;
+    min-height: 0;
+    font-family: var(--n-font-family-mono, monospace);
+    font-size: 13px;
+  }
 
-    .viewer-text .n-input__textarea,
-    .viewer-text .n-input__textarea-el {
-      height: 100%;
-    }
+  .files-editor-body .viewer-text .n-input__textarea,
+  .files-editor-body .viewer-text .n-input__textarea-el {
+    height: 100%;
   }
 </style>
 
@@ -3933,7 +3961,7 @@
   .files-pane--main.is-os-dragover {
     outline: 2px dashed var(--primary-color, #4a8fd0);
     outline-offset: -6px;
-    background: rgba(74, 143, 208, 0.06);
+    background: rgb(74 143 208 / 6%);
   }
 
   /* 冲突弹窗 / 回收站（teleport 到 body，必须写全局） */
@@ -3951,7 +3979,7 @@
     gap: 8px;
     padding: 6px 8px;
     border-radius: 4px;
-    background: rgba(128, 128, 128, 0.08);
+    background: rgb(128 128 128 / 8%);
     font-size: 13px;
   }
 
