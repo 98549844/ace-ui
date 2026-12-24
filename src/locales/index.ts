@@ -86,5 +86,5 @@ export async function setupI18n(app: App<Element>): Promise<void> {
 }
 
 export * from './types';
-export { naiveLocales } from './naive';
+export { componentLocales } from './componentLocale';
 export { detectBrowserLocale } from './helper';

@@ -2,7 +2,7 @@ import './styles/tailwind.css';
 import './styles/index.less';
 import { createApp } from 'vue';
 import { installSecureContextPolyfills } from '@/utils/secureContext';
-import { setupNaiveDiscreteApi, setupDirectives } from '@/plugins';
+import { setupDiscreteApi, setupDirectives } from '@/plugins';
 import { setupI18n } from '@/locales';
 import App from './App.vue';
 import router, { setupRouter } from './router';
@@ -23,7 +23,7 @@ async function bootstrap() {
   await setupI18n(app);
 
   // 挂载 naive-ui 脱离上下文的 Api
-  setupNaiveDiscreteApi();
+  setupDiscreteApi();
 
   // 注册全局自定义组件
   //setupCustomComponents();
@@ -43,7 +43,7 @@ async function bootstrap() {
 
   // https://www.naiveui.com/en-US/os-theme/docs/style-conflict#About-Tailwind's-Preflight-Style-Override
   const meta = document.createElement('meta');
-  meta.name = 'naive-ui-style';
+  meta.name = 'component-style';
   document.head.appendChild(meta);
 
   app.mount('#app', true);

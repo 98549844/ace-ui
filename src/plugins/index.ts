@@ -1,4 +1,4 @@
-export { setupNaiveDiscreteApi } from '@/plugins/naiveDiscreteApi';
+export { setupDiscreteApi } from '@/plugins/discreteApi';
 export { setupDirectives } from '@/plugins/directives';
 export { setupCustomComponents } from '@/plugins/customComponents';
 export { setupGlobalMethods } from '@/plugins/globalMethods';

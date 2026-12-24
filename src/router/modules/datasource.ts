@@ -6,7 +6,7 @@ import { aceIcon } from '@/utils/aceIcon';
  * 旧 Ace 的 Database 菜单（nav-list.html #database，fa-database，badge 1）：
  * Connection /ace/datasource/connection.html（url + username + password 试连弹 artDialog）
  * 与 Csv Backup /ace/datasource/csvBackUp.html（按 sql 导出 csv + 备份列表 + 下载/删除）。
- * 迁移版走 /naive/datasource/*。
+ * 迁移版走 /api/datasource/*。
  */
 const routes: Array<RouteRecordRaw> = [
   {

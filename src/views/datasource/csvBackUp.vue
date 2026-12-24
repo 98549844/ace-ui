@@ -113,7 +113,7 @@
   }
 
   function downloadUrl(row: CsvBackupRow) {
-    return `/naive/datasource/csv/download/${row.id}${tokenQuery()}`;
+    return `/api/datasource/csv/download/${row.id}${tokenQuery()}`;
   }
 
   async function loadList() {

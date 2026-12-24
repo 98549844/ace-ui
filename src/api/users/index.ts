@@ -118,21 +118,21 @@ export interface UserProfileResult {
   canEditAvatar: boolean;
 }
 
-/** 资料 + 角色 + 头像列表；后端 UsersProfileNaiveController，登录用户在 /naive/** 白名单内自行校验 */
+/** 资料 + 角色 + 头像列表；后端 UsersProfileApiController，登录用户在 /api/** 白名单内自行校验 */
 export function getUserProfile(userId: number) {
-  return Alova.Get<UserProfileResult>(`/naive/users/profile/${userId}`, { cacheFor: 0 });
+  return Alova.Get<UserProfileResult>(`/api/users/profile/${userId}`, { cacheFor: 0 });
 }
 
 /** 上传头像（multipart 字段 files），返回最新头像列表 */
 export function uploadUserAvatar(userId: number, file: File) {
   const form = new FormData();
   form.append('files', file);
-  return Alova.Post<UserProfileResult>(`/naive/users/profile/${userId}/avatar`, form);
+  return Alova.Post<UserProfileResult>(`/api/users/profile/${userId}/avatar`, form);
 }
 
 /** 旋转头像：只转母版再重派生三档，不再需要文件名 */
 export function rotateUserAvatar(userId: number, direction: 'left' | 'right') {
-  return Alova.Get<UserProfileResult>(`/naive/users/profile/${userId}/avatar/rotate/${direction}`, {
+  return Alova.Get<UserProfileResult>(`/api/users/profile/${userId}/avatar/rotate/${direction}`, {
     cacheFor: 0,
   });
 }

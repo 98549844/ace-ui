@@ -5,7 +5,7 @@ import { aceIcon } from '@/utils/aceIcon';
 /**
  * 旧 Ace 的 Reports 菜单（nav-list.html #issueReport，fa-bug，badge 1）：
  * 报告列表 /ace/report/list.html，另有 newIssue.html 与 detail.html/{id} 两个不着菜单的页面。
- * 迁移版列表走 /naive/reports/list，编辑器（Editor.md）静态资源从旧站原样复制到 public/assets。
+ * 迁移版列表走 /api/reports/list，编辑器（Editor.md）静态资源从旧站原样复制到 public/assets。
  */
 const routes: Array<RouteRecordRaw> = [
   {

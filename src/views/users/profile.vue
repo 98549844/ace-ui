@@ -1,7 +1,7 @@
 <template>
   <!-- 旧页 ace/modules/users/profile.html：
        左栏头像（上传/左右旋转）+ 角色带 + 关注统计，右栏统计按钮 + 资料条纹表 + Recent Activities。
-       数据走 /naive/users/profile/{userId}，头像写操作同一出口，图片二进制仍取 /ace/users/avatar/get/* -->
+       数据走 /api/users/profile/{userId}，头像写操作同一出口，图片二进制仍取 /ace/users/avatar/get/* -->
   <n-config-provider :theme-overrides="aceDialogTheme">
     <div class="ace-profile">
       <div class="page-header">

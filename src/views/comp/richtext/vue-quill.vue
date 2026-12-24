@@ -42,10 +42,10 @@
   import '@vueup/vue-quill/dist/vue-quill.snow.css';
   const quillEditor = ref();
   const myContent = ref(
-    '<h4>Naive Ui Admin 是一个基于 vue3,vite2,TypeScript 的中后台解决方案</h4>'
+    '<h4>ACE Application 是一个基于 Vue 3、Vite、TypeScript 的中后台解决方案</h4>'
   );
   const myContentHtml = ref(
-    '<h4>Naive Ui Admin 是一个基于 vue3,vite2,TypeScript 的中后台解决方案</h4>'
+    '<h4>ACE Application 是一个基于 Vue 3、Vite、TypeScript 的中后台解决方案</h4>'
   );
 
   const options = reactive({

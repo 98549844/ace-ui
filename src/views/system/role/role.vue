@@ -90,7 +90,7 @@
   const checkedKeys = ref<string[]>(['console', 'step-form']);
 
   const params = reactive({
-    name: 'NaiveAdmin',
+    name: 'AceAdmin',
   });
 
   const actionColumn = reactive({

@@ -1,10 +1,10 @@
 <template>
   <NConfigProvider
     v-if="!isLock"
-    :locale="naiveLocale"
+    :locale="componentLocale"
     :theme="getDarkTheme"
     :theme-overrides="getThemeOverrides"
-    :date-locale="naiveDateLocale"
+    :date-locale="componentDateLocale"
   >
     <NGlobalStyle />
     <AppProvider>
@@ -27,7 +27,7 @@
   import { useRoute } from 'vue-router';
   import { useDesignSettingStore } from '@/store/modules/designSetting';
   import { useLocaleStore } from '@/store/modules/locale';
-  import { naiveLocales } from '@/locales';
+  import { componentLocales } from '@/locales';
   import { DEFAULT_LOCALE } from '@/locales/types';
   import { lighten } from '@/utils/index';
 
@@ -37,9 +37,9 @@
   const localeStore = useLocaleStore();
 
   // naive-ui 语言包跟随当前语言切换
-  const naiveLocale = computed(() => naiveLocales[localeStore.locale ?? DEFAULT_LOCALE].locale);
-  const naiveDateLocale = computed(
-    () => naiveLocales[localeStore.locale ?? DEFAULT_LOCALE].dateLocale
+  const componentLocale = computed(() => componentLocales[localeStore.locale ?? DEFAULT_LOCALE].locale);
+  const componentDateLocale = computed(
+    () => componentLocales[localeStore.locale ?? DEFAULT_LOCALE].dateLocale
   );
   const isLock = computed(() => useScreenLock.isLocked);
   const lockTime = computed(() => useScreenLock.lockTime);

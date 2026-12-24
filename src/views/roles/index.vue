@@ -1,6 +1,6 @@
 <template>
   <!-- 旧页 ace/modules/roles/roles.html：6 列角色表格 + 可折叠的新建角色面板 + 权限编辑弹窗。
-       数据来自 RolesNaiveController（/naive/roles/*），行为与旧页一致。 -->
+       数据来自 RolesApiController（/api/roles/*），行为与旧页一致。 -->
   <n-config-provider :theme-overrides="aceDialogTheme">
     <div class="ace-roles">
       <div class="page-header">

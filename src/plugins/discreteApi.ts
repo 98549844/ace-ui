@@ -9,7 +9,7 @@ import { lighten } from '@/utils/index';
  * https://www.naiveui.com/zh-CN/dark/components/discrete
  */
 
-export function setupNaiveDiscreteApi() {
+export function setupDiscreteApi() {
   const designStore = useDesignSetting();
 
   const configProviderPropsRef = computed(() => ({

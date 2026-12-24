@@ -514,7 +514,7 @@
   /**
    * 头像是旧 /ace/users/avatar/* 的 HttpSession 资源，新前端登录走 sa-token，
    * 拿不到那份 session（<img> 也带不了 satoken 头），所以统一用旧页的默认头像；
-   * 真实头像要等后端补一个 /naive/users/avatar/{userId} 出口再接。
+   * 真实头像要等后端补一个 /api/users/avatar/{userId} 出口再接。
    */
   const avatarSrc = '/images/avatars/profile-pic.jpg';
 

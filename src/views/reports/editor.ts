@@ -6,10 +6,10 @@ const md = new MarkdownIt({ html: true, linkify: true, breaks: false });
 
 /**
  * 旧页 markdown 里的图片地址是 /ace/image/get/{file}，受 HttpSession 保护，
- * SPA 里必须换成 /naive/reports/image/{file} 才能显示。
+ * SPA 里必须换成 /api/reports/image/{file} 才能显示。
  */
 export function rewriteImageUrls(html: string): string {
-  return html.replace(/\/ace\/image\/get\//g, '/naive/reports/image/');
+  return html.replace(/\/ace\/image\/get\//g, '/api/reports/image/');
 }
 
 export function renderMarkdown(source: string): string {
@@ -29,7 +29,7 @@ export interface ReportEditor {
 
 /**
  * 按旧页 issue.html / detail.html 的 editor.md 配置挂载编辑器：
- * 100% 宽、高 768、单栏同步滚动、关闭 emoji、图片上传走 /naive/reports/upload。
+ * 100% 宽、高 768、单栏同步滚动、关闭 emoji、图片上传走 /api/reports/upload。
  */
 export async function mountReportEditor(
   containerId: string,
@@ -58,14 +58,14 @@ export async function mountReportEditor(
     path: '/editor-assets/lib/',
     imageUpload: true,
     imageFormats: ['jpg', 'jpeg', 'gif', 'png', 'bmp', 'webp', 'mp4'],
-    imageUploadURL: '/naive/reports/upload',
+    imageUploadURL: '/api/reports/upload',
     onload(this: any) {
       const textarea = this.cm?.getTextArea?.();
       if (textarea) {
         textarea.addEventListener('paste', (e: ClipboardEvent) => handlePasteImage(this, e));
       }
       // 编辑态预览用的是原始 markdown，旧的 /ace/image/get/ 会被 HttpSession 拦截成登录页，
-      // 这里把预览区里的图片地址改成 /naive/reports/image/（存储内容不动，旧站仍可用）
+      // 这里把预览区里的图片地址改成 /api/reports/image/（存储内容不动，旧站仍可用）
       const host = document.getElementById(containerId);
       if (host) {
         keepPreviewImagesLoadable(host);
@@ -128,7 +128,7 @@ export async function mountReportEditor(
   const form = new FormData();
   form.append('editormd-image-file', pending);
   const xhr = new XMLHttpRequest();
-  xhr.open('POST', '/naive/reports/upload', true);
+  xhr.open('POST', '/api/reports/upload', true);
   const token = getAuthToken();
   if (token) {
     xhr.setRequestHeader('satoken', token);
@@ -160,7 +160,7 @@ export async function mountReportEditor(
 }
 
 /**
- * 编辑态预览里的图片修正：把 /ace/image/get/ 换成 /naive/reports/image/。
+ * 编辑态预览里的图片修正：把 /ace/image/get/ 换成 /api/reports/image/。
  * editormd 预览直接吃原始 markdown，不经过 renderMarkdown，所以单独兜一层。
  */
 function keepPreviewImagesLoadable(host: HTMLElement) {
@@ -168,7 +168,7 @@ function keepPreviewImagesLoadable(host: HTMLElement) {
     host.querySelectorAll<HTMLImageElement>('img[src^="/ace/image/get/"]').forEach((img) => {
       const raw = img.getAttribute('src');
       if (raw) {
-        img.setAttribute('src', raw.replace('/ace/image/get/', '/naive/reports/image/'));
+        img.setAttribute('src', raw.replace('/ace/image/get/', '/api/reports/image/'));
       }
     });
   };

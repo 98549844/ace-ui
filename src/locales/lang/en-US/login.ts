@@ -16,10 +16,10 @@ export default {
   otherMethods: 'Other sign-in methods',
   noAccount: "Don't have an account?",
   register: 'Sign up',
-  brandDesc: 'Naive Ui Admin dashboard frontend/design solution',
+  brandDesc: 'ACE Application dashboard frontend/design solution',
   featureVue: 'Vue 3 + TypeScript',
   featureVite: 'Blazing-fast Vite build',
-  featureNaive: 'Naive UI component system',
+  featureComponent: 'ACE UI component system',
   featurePractice: 'Admin best practices',
   wechat: 'WeChat',
 };

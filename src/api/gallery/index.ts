@@ -2,7 +2,7 @@ import { Alova } from '@/utils/http/alova/index';
 import { uploadWithProgress } from '@/utils/http/xhrUpload';
 
 /**
- * Gallery 图片墙。后端出口是 `GalleryNaiveController`（/naive/gallery/*）。
+ * Gallery 图片墙。后端出口是 `GalleryApiController`（/api/gallery/*）。
  *
  * 2026-12 起图片不再存数据库、不再放容器本地目录，而是直接落在 SFTP：
  * `挂载根/<userAccount>/gallery/`，所以接口一律以 owner + 文件名 定位图片。
@@ -51,7 +51,7 @@ export function getGalleryImages(
   if (owners && owners.length) query.set('owners', owners.join(','));
   if (keyword) query.set('keyword', keyword);
   if (sort) query.set('sort', sort);
-  return Alova.Get<GalleryPage>(`/naive/gallery/list?${query.toString()}`, { cacheFor: 0 });
+  return Alova.Get<GalleryPage>(`/api/gallery/list?${query.toString()}`, { cacheFor: 0 });
 }
 
 /** 账号列表（给 ADMIN 的 owner 多选下拉；普通用户调用后端返回 403） */
@@ -66,13 +66,13 @@ export interface GalleryOwner {
  * 不把整张 users 表拉给前端（几百条塞进下拉既危险也没必要）。
  */
 export function getGalleryOwners() {
-  return Alova.Get<GalleryOwner[]>('/naive/gallery/owners', { cacheFor: 0 });
+  return Alova.Get<GalleryOwner[]>('/api/gallery/owners', { cacheFor: 0 });
 }
 
 /** 下拉按需搜索：本地列表里没有命中时才调，后端 userAccount like 取前 100 条 */
 export function searchGalleryOwners(keyword: string) {
   const query = new URLSearchParams({ keyword });
-  return Alova.Get<GalleryOwner[]>(`/naive/gallery/owners/search?${query.toString()}`, { cacheFor: 0 });
+  return Alova.Get<GalleryOwner[]>(`/api/gallery/owners/search?${query.toString()}`, { cacheFor: 0 });
 }
 
 /**
@@ -90,27 +90,27 @@ export function uploadGalleryImage(
   form.append('uuid', uuid);
   if (owner) form.append('owner', owner);
   // 走 XHR 才能拿到上传进度（alova 的 fetch 适配器没有 onUploadProgress）
-  return uploadWithProgress<string[]>('/naive/gallery/upload', form, onProgress);
+  return uploadWithProgress<string[]>('/api/gallery/upload', form, onProgress);
 }
 
 /** 删除单张图片，参数是完整文件名（含后缀） */
 export function deleteGalleryImage(name: string, owner?: string) {
   const query = new URLSearchParams({ name });
   if (owner) query.set('owner', owner);
-  return Alova.Delete<boolean>(`/naive/gallery/file?${query.toString()}`);
+  return Alova.Delete<boolean>(`/api/gallery/file?${query.toString()}`);
 }
 
 /** 批量删除（图墙多选）：names 逗号分隔，全部走同一个 owner */
 export function deleteGalleryImages(names: string[], owner?: string) {
   const query = new URLSearchParams({ names: names.join(',') });
   if (owner) query.set('owner', owner);
-  return Alova.Delete<string[]>(`/naive/gallery/files?${query.toString()}`);
+  return Alova.Delete<string[]>(`/api/gallery/files?${query.toString()}`);
 }
 
 /** 删除某个账号 gallery 下的全部图片，不传 owner 即删自己的 */
 export function deleteAllGalleryImages(owner?: string) {
   const query = owner ? `?owner=${encodeURIComponent(owner)}` : '';
-  return Alova.Delete<boolean>(`/naive/gallery/all${query}`);
+  return Alova.Delete<boolean>(`/api/gallery/all${query}`);
 }
 
 /**
@@ -121,7 +121,7 @@ export function deleteAllGalleryImages(owner?: string) {
 export function rotateGalleryImage(name: string, direction: 'left' | 'right', owner?: string) {
   const query = new URLSearchParams({ name, t: String(Date.now()) });
   if (owner) query.set('owner', owner);
-  return Alova.Get<GalleryItem>(`/naive/gallery/rotate/${direction}?${query.toString()}`, {
+  return Alova.Get<GalleryItem>(`/api/gallery/rotate/${direction}?${query.toString()}`, {
     cacheFor: 0,
   });
 }

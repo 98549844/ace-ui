@@ -16,10 +16,10 @@ export default {
   otherMethods: '其它登录方式',
   noAccount: '还没有账号？',
   register: '注册账号',
-  brandDesc: 'Naive Ui Admin 中后台前端/设计解决方案',
+  brandDesc: 'ACE Application 中后台前端/设计解决方案',
   featureVue: 'Vue 3 + TypeScript',
   featureVite: 'Vite 极速构建',
-  featureNaive: 'Naive UI 组件体系',
+  featureComponent: 'ACE UI 组件体系',
   featurePractice: '中后台最佳实践',
   wechat: '微信',
 };

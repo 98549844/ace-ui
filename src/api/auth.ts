@@ -3,7 +3,7 @@ import { Alova } from '@/utils/http/alova/index';
 /**
  * 认证相关的接口契约。
  * <p>
- * 全部指向前端的 /naive/** 出口（后端 LoginNaiveController），
+ * 全部指向前端的 /api/** 出口（后端 LoginApiController），
  * 返回体是项目统一的 RespResult：拦截器已把 data 解包出来，所以这里的返回值就是业务对象。
  */
 
@@ -46,28 +46,28 @@ export interface CurrentUser {
 
 /** 登录：JSON body {username, password, rememberMe} */
 export function loginApi(data: LoginParams) {
-  return Alova.Post<CurrentUser>('/naive/login', data, {
+  return Alova.Post<CurrentUser>('/api/login', data, {
     meta: { showError: false },
   });
 }
 
-/** 当前用户：naive 的 getInfo() 依赖这个结构 */
+/** 当前用户：ace-ui 的 getInfo() 依赖这个结构 */
 export function getUserInfoApi() {
-  return Alova.Get<CurrentUser>('/naive/admin_info');
+  return Alova.Get<CurrentUser>('/api/admin_info');
 }
 
 /** 登出 */
 export function logoutApi() {
-  return Alova.Post<null>('/naive/logout');
+  return Alova.Post<null>('/api/logout');
 }
 
 /**
  * 找回密码：给注册邮箱发重置邮件。
- * 后端 /naive/password/reset 复用旧 ResetPasswordController 的发信逻辑，
+ * 后端 /api/password/reset 复用旧 ResetPasswordController 的发信逻辑，
  * 失败原因（Email not registered / Fail to send reset mail）走 message 返回，这里不弹全局提示。
  */
 export function resetPasswordApi(email: string) {
-  return Alova.Post<string>('/naive/password/reset', { email }, {
+  return Alova.Post<string>('/api/password/reset', { email }, {
     meta: { showError: false },
   });
 }
@@ -80,11 +80,11 @@ export interface RegisterParams {
 }
 
 /**
- * 注册：后端 /naive/register 复用旧 RegistrationController 的校验与落库语义。
+ * 注册：后端 /api/register 复用旧 RegistrationController 的校验与落库语义。
  * 校验失败原因（User exist / Password not match ...）走 message 返回，不弹全局提示。
  */
 export function registerApi(data: RegisterParams) {
-  return Alova.Post<string>('/naive/register', data, {
+  return Alova.Post<string>('/api/register', data, {
     meta: { showError: false },
   });
 }

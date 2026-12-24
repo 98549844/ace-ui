@@ -54,11 +54,11 @@
 
   const myAccountList = [
     {
-      label: 'NaiveUiAdmin@163.com',
+      label: 'AceUiAdmin@ace.com',
       value: 1,
     },
     {
-      label: 'NaiveUiAdmin@qq.com',
+      label: 'AceUiAdmin@ace.com',
       value: 2,
     },
   ];

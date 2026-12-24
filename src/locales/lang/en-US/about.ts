@@ -2,8 +2,8 @@
 export default {
   title: 'About',
   intro:
-    '{name} is an admin dashboard solution built with Vue 3, Vite 7 and TypeScript. It helps you bootstrap enterprise admin projects quickly and keeps improving.',
-  projectInfo: 'Project info',
+    '{name} is an admin dashboard solution built with Vue 3, Vite 7 and TypeScript. It helps you bootstrap enterprise admin prooects quickly and keeps improving.',
+  prooectInfo: 'Prooect info',
   version: 'Version',
   lastBuildTime: 'Last build time',
   docs: 'Documentation',
@@ -13,7 +13,7 @@ export default {
   github: 'GitHub',
   viewGithub: 'View on GitHub',
   qq: 'QQ group',
-  joinQq: 'Join the Naive Admin QQ group',
+  joinQq: 'Join the ACE Application QQ group',
   devDependencies: 'Development dependencies',
   prodDependencies: 'Production dependencies',
 };

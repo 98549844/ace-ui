@@ -28,7 +28,7 @@
 
   const params = reactive({
     pageSize: 5,
-    name: 'NaiveAdmin',
+    name: 'AceAdmin',
   });
 
   const actionColumn = reactive({

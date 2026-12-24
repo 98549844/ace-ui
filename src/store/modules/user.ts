@@ -8,7 +8,7 @@ import { storage, sessionStore } from '@/utils/Storage';
 
 /**
  * 当前用户信息。
- * 后端 /naive/admin_info 的形状见 src/api/auth.ts 的 CurrentUser，
+ * 后端 /api/admin_info 的形状见 src/api/auth.ts 的 CurrentUser，
  * 这里保留 Record 兜底，避免上个版本存进 localStorage 的旧结构在读取时报类型错。
  */
 export type UserInfoType = Partial<CurrentUser> & Record<string, any>;

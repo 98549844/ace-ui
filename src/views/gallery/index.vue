@@ -328,7 +328,7 @@
       v: String((thumb ? img.thumbModified ?? img.lastModified : img.lastModified) ?? ''),
     });
     if (thumb) query.set('thumb', 'true');
-    return `/naive/gallery/image?${query.toString()}`;
+    return `/api/gallery/image?${query.toString()}`;
   }
 
   function imageUrl(img: GalleryItem) {
@@ -341,7 +341,7 @@
 
   function downloadUrl(img: GalleryItem) {
     const query = new URLSearchParams({ name: img.name, owner: img.owner, token: token.value || '' });
-    return `/naive/gallery/download?${query.toString()}`;
+    return `/api/gallery/download?${query.toString()}`;
   }
 
   /* ============================ 预览工具栏 ============================ */
@@ -350,7 +350,7 @@
   const previewIndex = ref(0);
   const previewedImage = computed<GalleryItem | undefined>(() => images.value[previewIndex.value]);
 
-  /** 直接触发浏览器下载(后端 /naive/gallery/download 回 Content-Disposition: attachment, 文件名由它决定) */
+  /** 直接触发浏览器下载(后端 /api/gallery/download 回 Content-Disposition: attachment, 文件名由它决定) */
   function downloadCurrent() {
     const current = previewedImage.value;
     if (current) triggerDownload(downloadUrl(current));

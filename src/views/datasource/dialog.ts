@@ -1,5 +1,5 @@
 /**
- * Database 页的弹窗统一走 naive-ui 全局 dialog（window.$dialog，见 plugins/naiveDiscreteApi.ts），
+ * Database 页的弹窗统一走 naive-ui 全局 dialog（window.$dialog，见 plugins/discreteApi.ts），
  * 不再自绘 Ace artDialog，减少重复样式与 DOM。
  * 旧页是 artDialog，Enter 等于点默认按钮；naive dialog 没有内置 Enter 快捷键，
  * 这里补一条：按 Enter 直接点弹窗的主按钮（提示框 = OK，确认框 = Confirm），

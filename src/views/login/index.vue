@@ -435,7 +435,7 @@
   }
 
   /**
-   * 账号注册：POST /naive/register，成功后直接登录并进首页（不再回登录页手动登录）。
+   * 账号注册：POST /api/register，成功后直接登录并进首页（不再回登录页手动登录）。
    * 校验失败原因沿用旧页文案（User exist / Password not match ...）。
    */
   async function handleRegister() {
@@ -467,7 +467,7 @@
       registerOk.value = true;
       resetRegisterForm();
 
-      // 注册即登录：后端注册接口不带会话，这里用同一份账号密码走 /naive/login 拿 token
+      // 注册即登录：后端注册接口不带会话，这里用同一份账号密码走 /api/login 拿 token
       try {
         await userStore.login({ username: account, password, rememberMe: rememberMe.value });
         message.success('注册成功，已自动登录');
@@ -552,7 +552,7 @@
   }
 
   /**
-   * 找回密码：POST /naive/password/reset。
+   * 找回密码：POST /api/password/reset。
    * 成功/失败文案沿用旧页（Sent reset mail / Email not registered / fail to send reset mail）。
    */
   async function handleReset() {

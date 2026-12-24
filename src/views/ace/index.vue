@@ -38,7 +38,7 @@
 
       <!-- 旧页: currentUser.roleGroup 含 ADMIN 才显示简历下载 -->
       <label v-if="userStore.isAdmin" class="resume">
-        <a href="/naive/resume">download my resume</a>
+        <a href="/api/resume">download my resume</a>
       </label>
     </n-card>
   </div>
