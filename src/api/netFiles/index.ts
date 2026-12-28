@@ -128,11 +128,11 @@ export function previewFile(params: { mount?: string; path: string; maxBytes?: n
 }
 
 export function makeDirectory(params: { mount?: string; path: string }) {
-  return guard(Alova.Post<{ success: boolean }>('/rest/net/files/mkdir', params, { ...rawMeta }));
+  return guard(Alova.Post<{ success: boolean; path?: string }>('/rest/net/files/mkdir', params, { ...rawMeta }));
 }
 
 export function renamePath(params: { mount?: string; from: string; to: string } & TransferOptions) {
-  return guard(Alova.Post<{ success: boolean }>('/rest/net/files/rename', params, { ...rawMeta }));
+  return guard(Alova.Post<{ success: boolean; path?: string }>('/rest/net/files/rename', params, { ...rawMeta }));
 }
 
 export function deletePaths(params: { mount?: string; paths: string[]; permanent?: boolean }) {

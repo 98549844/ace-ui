@@ -2583,17 +2583,21 @@
   }
 
   /**
-   * 重命名: 目标已存在时后端会 409, 这里弹"覆盖/保留两者/跳过"再重试,
-   * 不再像以前那样直接覆盖掉同名文件.
+   * 重命名: 目标已存在时后端自动改名成 name_1.ext, 这里把实际名字告诉用户;
+   * 极端情况(9999 个同名都用完)后端才仍返回 409, 那时再弹"覆盖/跳过".
    */
   async function doRename(from: string, to: string, opts?: { overwrite?: boolean; keepBoth?: boolean }): Promise<boolean> {
     try {
-      await netFiles.renamePath({
+      const res = await netFiles.renamePath({
         mount: mountName.value || undefined,
         from,
         to,
         ...opts,
       });
+      const actual = res?.path;
+      if (actual && actual !== to) {
+        message.info(`${to.split('/').pop() || to} 已存在，已重命名为 ${actual.split('/').pop() || actual}`);
+      }
       return true;
     } catch (error) {
       const text = (error as Error).message || '';
@@ -2633,12 +2637,15 @@
     try {
       if (formMode.value === 'mkdir') {
         const path = joinPath(formDir, name);
-        await netFiles.makeDirectory({ mount: mountName.value || undefined, path });
-        message.success('已创建文件夹');
+        const created = await netFiles.makeDirectory({ mount: mountName.value || undefined, path });
+        const actual = created?.path?.split('/').pop();
+        if (actual && actual !== name) message.info(`${name} 已存在，已创建为 ${actual}`);
+        else message.success('已创建文件夹');
       } else if (formMode.value === 'file') {
         const path = joinPath(formDir, name);
-        await netFiles.createFile({ mount: mountName.value || undefined, path, content: '' });
-        message.success('已创建文件');
+        const created = await netFiles.createFile({ mount: mountName.value || undefined, path, content: '' });
+        if (created?.fileName && created.fileName !== name) message.info(`${name} 已存在，已创建为 ${created.fileName}`);
+        else message.success('已创建文件');
       } else {
         const target = renameTarget.value;
         if (!target) return;
@@ -2786,6 +2793,11 @@
    * 真正的上传实现(单文件): 小文件走整包, 大文件按 CHUNK_SIZE 切片 + 断点续传。
    * 中断(网络/超时/关页面)时保留已落盘的分片, 重传同名同大小文件会从断点继续。
    */
+  /** 同名时后端会自动改名成 name_1.ext, 提示一句实际保存名, 免得用户以为文件丢了 */
+  function notifyRenamed(original: string, saved?: string) {
+    if (saved && saved !== original) message.info(`${original} 已存在，已保存为 ${saved}`);
+  }
+
   async function uploadOne(
     raw: File,
     dir: string,
@@ -2795,8 +2807,9 @@
     try {
       if (raw.size <= SINGLE_UPLOAD_LIMIT) {
         onProgress?.(40);
-        await netFiles.uploadFile(raw, { mount, path: dir });
+        const saved = await netFiles.uploadFile(raw, { mount, path: dir });
         onProgress?.(100);
+        notifyRenamed(raw.name, saved?.fileName);
         return;
       }
       const uploadId = stableUploadId(raw);
@@ -2830,8 +2843,9 @@
         });
         sent += blob.size;
       }
-      await netFiles.finishUpload({ mount, path: dir, fileName: raw.name, uploadId, size: raw.size });
+      const finished = await netFiles.finishUpload({ mount, path: dir, fileName: raw.name, uploadId, size: raw.size });
       onProgress?.(100);
+      notifyRenamed(raw.name, finished?.fileName);
     } catch (error) {
       // 网络/超时之类: 保留已落盘的分片, 重新上传同一个文件会从断点继续(别删!)
       if (raw.size > SINGLE_UPLOAD_LIMIT) {

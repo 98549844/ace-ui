@@ -62,7 +62,7 @@
 
   /**
    * 头像旋转: GET /api/users/profile/{userId}/avatar/rotate/{left|right}。
-   * 后端只转 512 母版, 再重派生 200/64/32 三档, 转完拉一次 admin_info 让顶栏一起更新。
+   * 后端只转 512 母版, 再重派生 200/64/32 三档, 转完拉一次 currentUserInfo 让顶栏一起更新。
    */
   async function rotate(direction: 'left' | 'right') {
     if (uploading.value || rotating.value) return;
@@ -119,17 +119,17 @@
     }
   }
 
-  /** getInfo() 会被浏览器缓存住旧 avatar，这里 no-store 直取 admin_info */
+  /** getInfo() 会被浏览器缓存住旧 avatar，这里 no-store 直取 currentUserInfo */
   async function refreshUserAvatar() {
-    const response = await fetch(`/api/admin_info?t=${Date.now()}`, {
+    const response = await fetch(`/api/currentUserInfo?t=${Date.now()}`, {
       headers: { satoken: userStore.getToken },
       credentials: 'same-origin',
       cache: 'no-store',
     });
-    if (!response.ok) throw new Error(`admin_info -> HTTP ${response.status}`);
+    if (!response.ok) throw new Error(`currentUserInfo -> HTTP ${response.status}`);
     const payload = await response.json();
     const data = payload?.data;
-    if (!data) throw new Error('admin_info empty');
+    if (!data) throw new Error('currentUserInfo empty');
     userStore.setUserInfo(data);
     userStore.setAvatar(data.avatar || '');
   }

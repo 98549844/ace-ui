@@ -312,7 +312,7 @@
   const userStore = useUserStore();
 
   /**
-   * 顶栏头像读的是 admin_info 的 icon（60px 那张），上传/旋转会连 icon 一起换名，
+   * 顶栏头像读的是 currentUserInfo 的 icon（60px 那张），上传/旋转会连 icon 一起换名，
    * 旧文件已被删掉。这里把新 icon 写回 store，否则顶栏要等刷新页面才恢复。
    */
   function syncHeaderAvatar(payload: UserProfileResult) {
