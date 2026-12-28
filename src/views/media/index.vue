@@ -103,24 +103,16 @@
                 <span>Processing…</span>
               </div>
               <div class="tools tools-bottom">
+                <!-- 只在"后端确认还没切片"时露出切片 icon：已切片(本地 HLS 还在)就隐藏,
+                     换环境/缓存丢了后端会重新判成未切片, icon 自然又出现 -->
                 <a
-                  v-if="video.status === 'uploaded'"
+                  v-if="canFragment(video)"
                   href="javascript:void(0)"
                   title="fragment"
                   :class="{ disabled: isFragmenting(video) }"
                   @click="fragment(video)"
                 >
                   <n-icon :size="18" color="#9585bf"><i class="ace-fa">&#xf021;</i></n-icon>
-                </a>
-                <!-- 已切片也可以强制重切：缓存坏了/缩略图不对时的唯一出口(以前只能删本地目录) -->
-                <a
-                  v-else
-                  href="javascript:void(0)"
-                  title="re-fragment"
-                  :class="{ disabled: isFragmenting(video) }"
-                  @click="fragment(video, true)"
-                >
-                  <n-icon :size="18" color="#9585bf"><i class="ace-fa">&#xf0e2;</i></n-icon>
                 </a>
                 <a href="javascript:void(0)" title="delete" @click="confirmDelete(video)">
                   <n-icon :size="18" color="#d15b47"><i class="ace-fa">&#xf00d;</i></n-icon>
@@ -171,7 +163,9 @@
     fragmentMedia,
     getMediaOwners,
     getMediaVideos,
+    mediaPlaylistUrl,
     mediaThumbnailUrl,
+    mediaUuid,
     searchMediaOwners,
     uploadMedia,
     type MediaItem,
@@ -211,6 +205,8 @@
   const pending = ref<MediaItem | null>(null);
   /** 本次列表请求是否失败（空态分"没视频"和"加载失败"） */
   const loadFailed = ref(false);
+  /** 正在向后端核对切片状态（进页面 / 刷新 / 换筛选）：核对期间一律不露出切片 icon */
+  const checkingFragments = ref(false);
 
   /** 排序：同秒上传的视频靠后端补 name 次序键，翻页不会重复/漏 */
   const sort = ref<'time' | 'name' | 'size' | 'sizeAsc'>('time');
@@ -259,6 +255,14 @@
     return fragmenting.value.includes(fragmentKey(video));
   }
 
+  /**
+   * 该不该显示切片 icon：只有"核对已完成且后端明确说未切片"才显示。
+   * 核对中、状态未知(接口没给 status)、已切片(本地 HLS 还在) 一律隐藏。
+   */
+  function canFragment(video: MediaItem) {
+    return !checkingFragments.value && video.status === 'uploaded';
+  }
+
   /** 缩略图：后端没有 thumbs 时会自己退回 default.jpg，未切片也显示占位图 */
   function thumbUrl(video: MediaItem) {
     // 带 v=lastModified 打破浏览器缓存：切片完成后缩略图从 default.jpg 换成真实封面，
@@ -269,6 +273,8 @@
   async function loadPage(reset = false) {
     if (!reset && loading.value) return;
     loading.value = true;
+    // 重置列表 = 重新核对每个视频的切片状态, 核对期间切片 icon 全部收起
+    if (reset) checkingFragments.value = true;
     try {
       const next = reset ? 1 : page.value + 1;
       const data = await getMediaVideos(
@@ -294,6 +300,7 @@
       loadFailed.value = true;
     } finally {
       loading.value = false;
+      checkingFragments.value = false;
     }
   }
 
@@ -378,13 +385,56 @@
   });
   const { fileList, customUpload, handleRemove } = dropUpload;
 
-  /** 播放：只有切片就绪(fragment)才能播；缓存丢了要重新点 Fragment */
-  function play(video: MediaItem) {
-    if (video.status !== 'fragment') {
-      message.warning('This video is not fragmented yet, click Fragment first');
+  /**
+   * 播放：列表里的 status 只是进页面那一眼的结果，页面一直开着时切片可能被清掉（换环境/清缓存），
+   * 所以点播放时向后端实探一次清单，探不到就提示刷新 + 重新切片，不自动重核也不自动重切。
+   */
+  async function play(video: MediaItem) {
+    const url = mediaPlaylistUrl(video.owner, mediaUuid(video.fileName), token.value);
+    let ready = false;
+    try {
+      const res = await fetch(url, { credentials: 'include' });
+      ready = res.ok;
+    } catch {
+      ready = false;
+    }
+    if (!ready) {
+      // Refresh = 重新拉一遍列表(切片状态是后端实时算的, 刷新后 icon 就会回到该显示的样子)；OK 只关掉
+      const inst = dialog.info({
+        title: 'Slices not found',
+        content: () =>
+          h(
+            'div',
+            { class: 'ace-dialog-body' },
+            'This video has no slice cache now (it may be lost after switching environment). Refresh the page and click Fragment to slice it again.'
+          ),
+        action: () =>
+          h('div', { style: 'display:flex;gap:12px;justify-content:flex-end;width:100%' }, [
+            h(
+              NButton,
+              {
+                type: 'success',
+                size: 'medium',
+                onClick: () => {
+                  inst?.destroy();
+                  reload();
+                },
+              },
+              { default: () => 'Refresh' }
+            ),
+            h(
+              NButton,
+              { size: 'medium', onClick: () => inst?.destroy() },
+              { default: () => 'OK' }
+            ),
+          ]),
+      });
       return;
     }
-    router.push({ path: '/media/play', query: { playId: video.fileName } });
+    router.push({
+      path: '/media/play',
+      query: { playId: video.fileName, owner: video.owner },
+    });
   }
 
   /** 旧页 .videoFragment：FFmpeg 切片，完成后换成真实缩略图并允许播放 */

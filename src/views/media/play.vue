@@ -29,7 +29,7 @@
   import { useRoute, useRouter } from 'vue-router';
   import Hls from 'hls.js';
   import { useUser } from '@/store/modules/user';
-  import { mediaPlaylistUrl } from '@/api/media';
+  import { mediaPlaylistUrl, mediaUuid } from '@/api/media';
 
   defineOptions({ name: 'MediaPlayPage' });
 
@@ -46,6 +46,8 @@
   let hls: Hls | null = null;
 
   const playId = computed(() => String(route.query.playId || ''));
+  /** 切片缓存按 owner 分目录, 播放地址要带上 owner */
+  const owner = computed(() => String(route.query.owner || ''));
 
   /** 页头往下到窗口底部就是可用高度; 留 10px 底边, 最小 240px 防止窗口过矮时控件被压扁 */
   function updateStageHeight() {
@@ -80,7 +82,7 @@
       error.value = 'missing playId';
       return;
     }
-    const url = mediaPlaylistUrl(playId.value, token.value);
+    const url = mediaPlaylistUrl(owner.value, mediaUuid(playId.value), token.value);
     const video = videoEl.value;
     if (!video) return;
 

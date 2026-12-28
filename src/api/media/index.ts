@@ -109,6 +109,14 @@ export function mediaDefaultUrl(token: string) {
 }
 
 /** HLS 播放清单（清单里的 key / ts 都是相对路径，浏览器会解析到同目录） */
-export function mediaPlaylistUrl(uuid: string, token: string) {
-  return `/api/media/stream/${uuid}/ts/index.m3u8?token=${token}`;
+/** HLS 清单地址: 切片缓存按 owner 分目录(videoM3u8/<owner>/<uuid>), owner 必须带上 */
+export function mediaPlaylistUrl(owner: string, uuid: string, token: string) {
+  return `/api/media/stream/${encodeURIComponent(owner)}/${encodeURIComponent(uuid)}/ts/index.m3u8?token=${token}`;
+}
+
+/** 从文件名/路径取切片 uuid(去后缀), 与后端 MediaSftpService.baseName 一致 */
+export function mediaUuid(name: string) {
+  const base = name.split('/').pop() || name;
+  const dot = base.lastIndexOf('.');
+  return dot > 0 ? base.slice(0, dot) : base;
 }
