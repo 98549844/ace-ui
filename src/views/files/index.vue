@@ -185,8 +185,18 @@
                 <n-icon :component="TrashOutline" />
               </template>
             </n-button>
-            <n-button size="small" secondary :disabled="!rootReady" @click="openForm('mkdir')">新建文件夹</n-button>
-            <n-button size="small" secondary :disabled="!rootReady" @click="openForm('file')">新建文件</n-button>
+            <n-button size="small" secondary :disabled="!rootReady" title="新建文件夹" @click="openForm('mkdir')">
+              <template #icon>
+                <n-icon :component="FolderOutline" />
+              </template>
+              新建文件夹
+            </n-button>
+            <n-button size="small" secondary :disabled="!rootReady" title="新建文件" @click="openForm('file')">
+              <template #icon>
+                <n-icon :component="DocumentOutline" />
+              </template>
+              新建文件
+            </n-button>
             <n-button size="small" secondary :disabled="!selectedPaths.length" @click="downloadSelection">
               <template #icon>
                 <n-icon :component="CloudDownloadOutline" />
@@ -733,6 +743,7 @@
     TrashOutline,
     Folder,
     FolderOpenOutline,
+    FolderOutline,
     ImageOutline,
     RefreshOutline,
     ArrowDownOutline,
