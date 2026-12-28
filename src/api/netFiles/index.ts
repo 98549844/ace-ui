@@ -284,6 +284,17 @@ export function emptyTrash(params: { mount?: string } = {}) {
   return guard(Alova.Post<{ removed: number }>('/rest/net/files/trash/empty', params, { ...rawMeta }));
 }
 
+/** 彻底删除回收站里的指定项（不可恢复） */
+export function deleteTrashItems(params: { mount?: string; ids: string[] }) {
+  return guard(
+    Alova.Post<{ deleted: number; failed: Array<{ path: string; code: string; message: string }> }>(
+      '/rest/net/files/trash/delete',
+      params,
+      { ...rawMeta },
+    ),
+  );
+}
+
 /** 换一张下载票据: 浏览器原生下载带不上 header, 票据放 URL 上, 15 分钟有效 */
 function createTicket(paths: string[]) {
   return Alova.Post<{ ticket: string; expiresIn: number }>('/rest/net/files/ticket', { paths }, { ...rawMeta });
@@ -324,13 +335,23 @@ export async function thumbTicket(paths: string[]) {
 
 /**
  * 缩略图地址: 直接放进 <img src>, 后端即时生成(不落盘)。
- * w 只接受 96/160/200/400(后端会夹到最近一档); 生成不出来时后端返回 4xx,
+ * w 只接受 96/160/200/400/1600(后端会夹到最近一档); 生成不出来时后端返回 4xx,
  * 由前端回落到文件图标。
  */
 export function thumbUrl(params: { mount?: string; path: string; ticket: string; width?: number }) {
   const query = new URLSearchParams({ ticket: params.ticket, path: params.path, w: String(params.width ?? 200) });
   if (params.mount) query.set('mount', params.mount);
   return `${baseUrl()}/thumb?${query.toString()}`;
+}
+
+/**
+ * 全屏预览用的大图地址: 后端按最大边 1600 重编码成 JPEG。
+ * 手机原图(3000+ 边长)直接当 <img> 在部分浏览器里不绘制, 走这张更稳也更省流量。
+ * 后端做不出来(格式不支持、原图过大)时返回 4xx, 由调用方退回原图地址。
+ */
+export async function previewImageUrl(params: { mount?: string; path: string }) {
+  const ticket = await thumbTicket([params.path]);
+  return thumbUrl({ mount: params.mount, path: params.path, ticket, width: 1600 });
 }
 
 /**

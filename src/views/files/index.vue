@@ -84,54 +84,72 @@
         <n-card size="small">
           <template #header>
             <n-space align="center" :size="8" :wrap="false">
-              <n-icon :component="FolderOpenOutline" />
+              <n-icon :component="trashMode ? ArchiveOutline : FolderOpenOutline" />
               <!-- 路径紧凑显示: garlam/IdeaProjects/application 这种, 不要 "Home: a / b / c" 的空格;
-                   太长时按主流做法折中间: 首段 + … + 末尾若干段, 宽度变了实时重算 -->
+                   太长时按主流做法折中间: 首段 + … + 末尾若干段, 宽度变了实时重算。
+                   回收站当成一个虚拟目录，面包屑显示 "用户 / 回收站"，点用户名回原目录；
+                   全部分支都放在同一个 .files-path 里 —— 之前用 v-if/v-else 两个兄弟 span 时，
+                   在 n-space 插槽中来回切换后会残留两份 DOM，路径就被画了两遍 -->
               <span ref="pathRef" class="files-path" :title="currentPath">
-                <template v-if="headCrumb">
-                  <span class="files-path-seg" @click="loadDirectory(headCrumb.path)">
-                    {{ headCrumb.label }}
+                <template v-if="trashMode">
+                  <span class="files-path-seg" @click="closeTrash">
+                    {{ account || 'user' }}
                   </span>
                   <span class="files-path-sep">/</span>
-                  <n-dropdown
-                    v-if="hiddenCrumbs.length"
-                    trigger="hover"
-                    :options="hiddenCrumbOptions"
-                    @select="(key: string) => loadDirectory(key)"
-                  >
-                    <span class="files-path-seg files-path-more">…</span>
-                  </n-dropdown>
-                  <span class="files-path-sep">/</span>
+                  <span class="files-path-seg is-current">回收站</span>
                 </template>
-                <template v-for="(crumb, index) in tailCrumbs" :key="crumb.path">
-                  <span v-if="index > 0" class="files-path-sep">/</span>
-                  <span
-                    class="files-path-seg"
-                    :class="{ 'is-current': isCurrentCrumb(crumb) }"
-                    @click="isCurrentCrumb(crumb) ? undefined : loadDirectory(crumb.path)"
-                  >
-                    {{ crumb.label }}
-                  </span>
+                <template v-else>
+                  <template v-if="headCrumb">
+                    <span class="files-path-seg" @click="loadDirectory(headCrumb.path)">
+                      {{ headCrumb.label }}
+                    </span>
+                    <span class="files-path-sep">/</span>
+                    <n-dropdown
+                      v-if="hiddenCrumbs.length"
+                      trigger="hover"
+                      :options="hiddenCrumbOptions"
+                      @select="(key: string) => loadDirectory(key)"
+                    >
+                      <span class="files-path-seg files-path-more">…</span>
+                    </n-dropdown>
+                    <!-- 只有真的折了中间段才再补一个斜杠，否则会出现 "garlam / / gallery" -->
+                    <span v-if="hiddenCrumbs.length" class="files-path-sep">/</span>
+                  </template>
+                  <template v-for="(crumb, index) in tailCrumbs" :key="crumb.path">
+                    <span v-if="index > 0" class="files-path-sep">/</span>
+                    <span
+                      class="files-path-seg"
+                      :class="{ 'is-current': isCurrentCrumb(crumb) }"
+                      @click="isCurrentCrumb(crumb) ? undefined : loadDirectory(crumb.path)"
+                    >
+                      {{ crumb.label }}
+                    </span>
+                  </template>
                 </template>
               </span>
-              <n-text v-if="selectedPaths.length > 1" depth="3" style="font-size: 12px">
+              <n-text v-if="trashMode" depth="3" style="font-size: 12px">
+                共 {{ trashTotal }} 项{{ trashHasMore ? `（已加载 ${trashItems.length}）` : '' }}{{
+                  trashSelected.length ? `，已选 ${trashSelected.length}` : ''
+                }}
+              </n-text>
+              <n-text v-else-if="selectedPaths.length > 1" depth="3" style="font-size: 12px">
                 已选 {{ selectedPaths.length }} 项
               </n-text>
             </n-space>
           </template>
           <template #header-extra>
             <n-space align="center" :size="8" :wrap="false">
-              <n-text v-if="selectedPaths.length > 1" depth="3" style="font-size: 12px">
+              <n-text v-if="!trashMode && selectedPaths.length > 1" depth="3" style="font-size: 12px">
                 已选 {{ selectedPaths.length }} 项
               </n-text>
-              <!-- 搜索: 递归查当前目录(限 300 条), 结果替换列表显示 -->
+              <!-- 搜索: 目录里递归查后端(限 300 条); 回收站里只过滤已加载的条目, 不打接口 -->
               <n-input
                 v-model:value="searchKeyword"
                 size="tiny"
                 clearable
-                placeholder="搜索当前目录…"
+                :placeholder="trashMode ? '搜索回收站…' : '搜索当前目录…'"
                 style="width: 180px"
-                @keydown.enter="runSearch"
+                @keydown.enter="trashMode ? undefined : runSearch()"
                 @clear="clearSearch"
               >
                 <template #prefix>
@@ -163,7 +181,66 @@
           </template>
 
           <!-- 工具条单独一行：按钮多，塞在 card header 里会和面包屑重叠 -->
-          <n-space class="files-toolbar" :size="8" :wrap="true" align="center">
+          <!-- 回收站视图: 原弹窗里的按钮全部搬到这一行, 另加"删除选中"(彻底删除) -->
+          <n-space v-if="trashMode" class="files-toolbar" :size="8" :wrap="true" align="center">
+            <n-button size="tiny" quaternary title="返回原目录" @click="closeTrash">
+              <template #icon>
+                <n-icon :component="ArrowBackOutline" />
+              </template>
+              返回
+            </n-button>
+            <n-button
+              size="tiny"
+              secondary
+              :disabled="trashLoading || !trashItems.length"
+              @click="toggleTrashSelectAll(!trashAllSelected)"
+            >
+              {{ trashAllSelected ? '取消全选' : '全选' }}
+            </n-button>
+            <n-button
+              size="tiny"
+              secondary
+              :disabled="trashLoading || !trashSelected.length"
+              @click="restoreSelected"
+            >
+              <template #icon>
+                <n-icon :component="RefreshOutline" />
+              </template>
+              还原选中（{{ trashSelected.length }}）
+            </n-button>
+            <n-button
+              size="tiny"
+              secondary
+              type="error"
+              :disabled="trashLoading || !trashSelected.length"
+              @click="removeSelectedTrash"
+            >
+              <template #icon>
+                <n-icon :component="TrashOutline" />
+              </template>
+              删除选中（{{ trashSelected.length }}）
+            </n-button>
+            <n-button size="tiny" secondary :disabled="trashLoading || !trashItems.length" @click="restoreAll">
+              全部还原
+            </n-button>
+            <n-button
+              size="tiny"
+              secondary
+              type="error"
+              :disabled="trashLoading || !trashTotal"
+              @click="emptyAll"
+            >
+              清空回收站
+            </n-button>
+            <!-- 刷新: 背景保持透明(与工具条同色), loading 态靠图标自转, 不出现灰色禁用底 -->
+            <n-button size="tiny" quaternary class="trash-refresh" title="刷新回收站" @click="loadTrash">
+              <template #icon>
+                <n-icon :component="RefreshOutline" :class="{ 'is-spinning': trashLoading }" />
+              </template>
+              刷新
+            </n-button>
+          </n-space>
+          <n-space v-else class="files-toolbar" :size="8" :wrap="true" align="center">
             <n-button size="small" quaternary :disabled="!canGoUp" title="上一级" @click="goUp">
               <template #icon>
                 <n-icon :component="ArrowUpOutline" />
@@ -219,8 +296,90 @@
           </n-space>
 
           <n-spin :show="listLoading && listLoaded">
+            <!-- 回收站：当成工作区里的一个虚拟目录，列表/勾选/还原/彻底删除都在这里 -->
+            <template v-if="trashMode">
+              <div class="files-trash-wrap">
+                <!-- loading 用后端同一张 loading.gif；遮罩期间工具条按钮同时 disabled -->
+                <div v-if="trashLoading" class="files-loading-mask">
+                  <img :src="loadingGif" class="files-loading-gif" alt="loading" />
+                  <n-text depth="3" style="font-size: 12px">正在读取回收站…</n-text>
+                </div>
+                <div v-if="!trashViewItems.length" class="files-placeholder">
+                  <n-empty :description="searchKeyword.trim() ? '没有匹配的条目' : '回收站是空的'" size="small" />
+                </div>
+                <template v-else>
+                  <!-- 网格视图: 图标 + 名称 + 删除时间, 与目录网格用同一套 grid-item 外观 -->
+                  <div v-if="viewMode === 'grid'" class="files-grid">
+                    <div
+                      v-for="item in trashViewItems"
+                      :key="item.id"
+                      class="grid-item trash-grid-item"
+                      :title="`${item.name}\n${item.path}`"
+                    >
+                      <n-checkbox
+                        class="grid-check"
+                        :checked="trashSelected.includes(item.id)"
+                        :disabled="trashLoading"
+                        @update:checked="(checked: boolean) => toggleTrashSelect(item.id, checked)"
+                        @click.stop
+                      />
+                      <n-icon
+                        :size="44"
+                        :component="item.directory ? Folder : DocumentOutline"
+                        :color="item.directory ? dirColor(item.name) : undefined"
+                      />
+                      <div class="grid-name" :title="item.name">{{ item.name }}</div>
+                      <div class="grid-meta">{{ formatEpochSecond(item.deletedAt).slice(5) }}</div>
+                    </div>
+                  </div>
+                  <template v-else>
+                    <n-list hoverable>
+                      <n-list-item v-for="item in trashViewItems" :key="item.id">
+                        <div class="entry-row trash-row">
+                          <n-checkbox
+                            :checked="trashSelected.includes(item.id)"
+                            :disabled="trashLoading"
+                            @update:checked="(checked: boolean) => toggleTrashSelect(item.id, checked)"
+                          />
+                          <n-icon
+                            :size="18"
+                            :component="item.directory ? Folder : DocumentOutline"
+                            :color="item.directory ? dirColor(item.name) : undefined"
+                          />
+                          <n-text class="entry-name" :title="item.name">{{ item.name }}</n-text>
+                          <n-text depth="3" class="trash-path" :title="item.path">{{ item.path }}</n-text>
+                          <n-text
+                            depth="3"
+                            class="trash-time"
+                            :title="`删除于 ${formatEpochSecond(item.deletedAt)}`"
+                          >
+                            {{ formatEpochSecond(item.deletedAt).slice(5) }}
+                          </n-text>
+                          <n-button size="tiny" secondary :disabled="trashLoading" @click="restoreOne(item)">
+                            还原
+                          </n-button>
+                        </div>
+                      </n-list-item>
+                    </n-list>
+                  </template>
+                  <!-- 分页: 一次只取一页, 剩下的按需追加, 避免几千行一次渲染 -->
+                  <div v-if="trashHasMore" class="files-trash-more">
+                    <n-button
+                      size="small"
+                      quaternary
+                      :loading="trashLoadingMore"
+                      :disabled="trashLoading"
+                      @click="loadMoreTrash"
+                    >
+                      加载更多（还有 {{ trashTotal - trashItems.length }} 项）
+                    </n-button>
+                  </div>
+                </template>
+              </div>
+            </template>
+
             <!-- 打开的文件：图片预览 / 文本编辑 / 不支持的类型 -->
-            <template v-if="opened">
+            <template v-else-if="opened">
               <n-space align="center" :size="8" style="margin-bottom: 8px" :wrap="false">
                 <n-button size="tiny" quaternary title="返回（Backspace）" @click="closeOpened">
                   <template #icon>
@@ -555,77 +714,6 @@
       </div>
     </n-modal>
 
-    <!-- 回收站: 尺寸固定 + 列表内部滚动 + 页脚固定(条数再多也不会把按钮顶出屏幕) -->
-    <n-modal
-      v-model:show="trashVisible"
-      preset="card"
-      style="width: min(760px, 92vw)"
-      :title="`回收站（${trashTotal}）`"
-    >
-      <n-spin :show="trashLoading">
-        <div v-if="!trashItems.length" class="files-trash-empty">
-          <n-text depth="3">回收站是空的</n-text>
-        </div>
-        <template v-else>
-          <!-- 批量操作条: 勾选若干项只还原这几项, 不用一条条点 -->
-          <div class="files-trash-bar">
-            <n-checkbox
-              :checked="trashAllSelected"
-              :indeterminate="trashSelected.length > 0 && !trashAllSelected"
-              @update:checked="toggleTrashSelectAll"
-            >
-              全选
-            </n-checkbox>
-            <n-text depth="3" style="font-size: 12px">已选 {{ trashSelected.length }} 项</n-text>
-            <n-text depth="3" style="font-size: 12px; margin-left: auto">
-              共 {{ trashTotal }} 项{{ trashHasMore ? `，已加载 ${trashItems.length}` : '' }}
-            </n-text>
-          </div>
-
-          <div class="files-trash-body">
-            <n-list hoverable>
-              <n-list-item v-for="item in trashItems" :key="item.id">
-                <div class="entry-row trash-row">
-                  <n-checkbox
-                    :checked="trashSelected.includes(item.id)"
-                    @update:checked="(checked: boolean) => toggleTrashSelect(item.id, checked)"
-                  />
-                  <n-icon
-                    :size="18"
-                    :component="item.directory ? Folder : DocumentOutline"
-                    :color="item.directory ? dirColor(item.name) : undefined"
-                  />
-                  <n-text class="entry-name">{{ item.name }}</n-text>
-                  <n-text depth="3" class="trash-path" :title="item.path">{{ item.path }}</n-text>
-                  <n-text depth="3" style="font-size: 12px; width: 128px; text-align: right">
-                    {{ formatEpochSecond(item.deletedAt) }}
-                  </n-text>
-                  <n-button size="tiny" secondary style="margin-left: 8px" @click="restoreOne(item)">还原</n-button>
-                </div>
-              </n-list-item>
-            </n-list>
-            <!-- 分页: 一次只取一页, 剩下的按需追加, 避免几千行一次渲染 -->
-            <div v-if="trashHasMore" class="files-trash-more">
-              <n-button size="small" quaternary :loading="trashLoadingMore" @click="loadMoreTrash">
-                加载更多（还有 {{ trashTotal - trashItems.length }} 项）
-              </n-button>
-            </div>
-          </div>
-        </template>
-      </n-spin>
-      <template #footer>
-        <n-space justify="end" align="center" :size="8" :wrap="false">
-          <n-button size="small" quaternary @click="trashVisible = false">关闭</n-button>
-          <n-button size="small" secondary :disabled="!trashSelected.length" @click="restoreSelected">
-            还原选中（{{ trashSelected.length }}）
-          </n-button>
-          <n-button size="small" secondary :disabled="!trashItems.length" @click="restoreAll">全部还原</n-button>
-          <n-button size="small" type="error" secondary :disabled="!trashTotal" @click="emptyAll">
-            清空回收站
-          </n-button>
-        </n-space>
-      </template>
-    </n-modal>
 
     <!-- 同名冲突: 覆盖 / 保留两者 / 跳过(以前 move/rename 是静默覆盖, 直接丢数据) -->
     <n-modal
@@ -698,6 +786,11 @@
       :on-next="previewList.length > 1 ? () => previewStep(1) : undefined"
       :render-toolbar="renderPreviewToolbar"
     />
+
+    <!-- 预览切图 / 关闭后重开: 新图 ready 之前盖一层深灰底 + loading.gif, 不能露出上一张 -->
+    <div v-if="previewShow && previewLoading" class="files-preview-loading">
+      <img :src="loadingGif" class="files-preview-loading-gif" alt="loading" />
+    </div>
   </div>
 </template>
 
@@ -757,6 +850,8 @@
   import { formatBytes, formatEpochSecond } from '@/utils/format';
   import { usePathCrumbs } from '@/hooks/usePathCrumbs';
   import { useImagePreview } from '@/hooks/useImagePreview';
+  // 与后端 static/assets/images/loading.gif 同一张图：dev 没有 /assets 代理、生产 /assets 归前端产物，所以在前端留一份
+  import loadingGif from '@/assets/images/loading.gif';
 
   /** 一次最多列多少条（SFTP 没有服务端分页，后端是列举后切片） */
   const PAGE_SIZE = 500;
@@ -803,10 +898,12 @@
       acc = `${acc}/${seg}`;
       list.push({ label: seg, path: acc });
     }
-    return list;
+    // 切换目录 / 切挂载的过渡帧里 rootPath 与 currentPath 可能不同步，会算出重复段，
+    // 相邻同一 path 只保留一个（否则面包屑会出现两遍同样的路径）
+    return list.filter((crumb, index) => index === 0 || crumb.path !== list[index - 1].path);
   });
   /* ---------- 路径折叠（DOM 测量细节在 hooks/usePathCrumbs） ---------- */
-  const { pathRef, headCrumb, tailCrumbs, hiddenCrumbs, hiddenCrumbOptions, isCurrentCrumb } =
+  const { pathRef, headCrumb, tailCrumbs, hiddenCrumbs, hiddenCrumbOptions, isCurrentCrumb, measurePath } =
     usePathCrumbs(crumbs);
 
   const items = ref<SftpFileItem[]>([]);
@@ -1217,8 +1314,8 @@
   function toggleView() {
     viewMode.value = viewMode.value === 'grid' ? 'list' : 'grid';
     localStorage.setItem(VIEW_KEY, viewMode.value);
-    // 切到网格才需要缩略图: 列表视图省掉这批换票请求
-    if (viewMode.value === 'grid') void hydrateThumbs(items.value);
+    // 切到网格才需要缩略图: 列表视图省掉这批换票请求; 回收站里没有缩略图, 不打这批请求
+    if (viewMode.value === 'grid' && !trashMode.value) void hydrateThumbs(items.value);
   }
 
   function handleSortSelect(key: string) {
@@ -1578,8 +1675,14 @@
    *  右侧列表 / 预览
    * ============================================================ */
 
-  async function loadDirectory(path: string, preloaded?: SftpPage) {
+  /** 列目录并渲染右侧列表；返回这一页结果（调用方可复用给左侧树，避免再列一遍），被后来的请求顶掉时返回 null */
+  async function loadDirectory(path: string, preloaded?: SftpPage): Promise<SftpPage | null> {
     const nextPath = path || rootPath.value;
+    // 任何目录导航(点树、面包屑、上一级、双击目录)都意味着离开回收站视图
+    if (trashMode.value) {
+      trashMode.value = false;
+      trashSelected.value = [];
+    }
     // 换目录时先把上一目录的内容清掉、标记成"未加载"，避免短暂显示旧数据/空态
     if (nextPath !== currentPath.value) {
       items.value = [];
@@ -1598,7 +1701,7 @@
         path: currentPath.value,
         pageSize: PAGE_SIZE,
       });
-      if (reqId !== listReqId) return; // 已经切到别的目录了, 这次的结果丢掉
+      if (reqId !== listReqId) return null; // 已经切到别的目录了, 这次的结果丢掉
       items.value = sortForDir(page.items ?? [], currentPath.value);
       listLoaded.value = true;
       void hydrateThumbs(items.value);
@@ -1606,9 +1709,11 @@
       if (page.hasMore) {
         message.warning(`该目录文件较多，先列出前 ${items.value.length} 项，可点「加载更多」`);
       }
+      return page;
     } catch (error) {
-      if (reqId !== listReqId) return;
+      if (reqId !== listReqId) return null;
       message.error((error as Error).message || '读取目录失败');
+      return null;
     } finally {
       if (reqId === listReqId) listLoading.value = false;
     }
@@ -1801,8 +1906,15 @@
   }
 
   /* ---------- 图片全屏预览（细节在 hooks/useImagePreview） ---------- */
-  const { previewShow, previewSrc, previewList, openPreview, previewStep, renderPreviewToolbar } =
-    useImagePreview({
+  const {
+    previewShow,
+    previewSrc,
+    previewLoading,
+    previewList,
+    openPreview,
+    previewStep,
+    renderPreviewToolbar,
+  } = useImagePreview({
       mount: () => mountName.value,
       items,
       isImage: isImageFile,
@@ -2109,8 +2221,9 @@
         message.success(`已${verb} ${done} 项`);
       }
       if (mode === 'cut') clipboard.value = null;
+      // 目标目录就是当前目录时只刷一次（两次调用会重复同一条 list）
       await refreshAfterChange(dir);
-      await refreshAfterChange(currentPath.value);
+      if (dir !== currentPath.value) await refreshAfterChange(currentPath.value);
     };
     try {
       const result = await run(options ?? {});
@@ -2434,8 +2547,9 @@
       } else if (done) {
         message.success(`已移动 ${done} 项到 ${dir}`);
       }
+      // 目标目录就是当前目录时只刷一次（两次调用会重复同一条 list）
       await refreshAfterChange(dir);
-      await refreshAfterChange(currentPath.value);
+      if (dir !== currentPath.value) await refreshAfterChange(currentPath.value);
     };
     try {
       const result = await run({});
@@ -2464,9 +2578,21 @@
    * 删除: 默认"移入回收站"(可还原), 按住 Shift 才是彻底删除。
    * 和后端一致 —— 以前是直接 rm, 手滑就没救了。
    */
+  /* 账号根下这几个目录由后端每次进页面预建, 属于"系统默认目录", 删除/改名都被后端拒绝, 前端先拦一道给明确提示 */
+  const PROTECTED_DIR_NAMES = ['gallery', 'media', 'documents'];
+
+  function isProtectedDir(path: string) {
+    if (!rootPath.value || parentOf(path) !== rootPath.value) return false;
+    return PROTECTED_DIR_NAMES.includes(path.split('/').pop() || '');
+  }
+
   function confirmDelete(paths: string[], permanent = false) {
-    if (!paths.length) return;
-    const label = paths.length === 1 ? paths[0].split('/').pop() : `${paths.length} 项`;
+    const deletable = paths.filter((path) => !isProtectedDir(path));
+    if (deletable.length !== paths.length) {
+      message.warning(`${PROTECTED_DIR_NAMES.join(' / ')} 是系统默认目录，不能删除`);
+    }
+    if (!deletable.length) return;
+    const label = deletable.length === 1 ? deletable[0].split('/').pop() : `${deletable.length} 项`;
     dialog[permanent ? 'error' : 'warning']({
       title: permanent ? '彻底删除' : '移入回收站',
       content: permanent
@@ -2478,7 +2604,7 @@
         try {
           const result = await netFiles.deletePaths({
             mount: mountName.value || undefined,
-            paths,
+            paths: deletable,
             permanent,
           });
           if (result.failed?.length) {
@@ -2486,10 +2612,12 @@
           } else {
             message.success(permanent ? `已彻底删除 ${result.deleted} 项` : `已移入回收站 ${result.deleted} 项`);
           }
-          if (opened.value && paths.includes(opened.value.remotePath)) doCloseOpened();
-          selectedPaths.value = selectedPaths.value.filter((path) => !paths.includes(path));
-          await refreshAfterChange(parentOf(paths[0]));
-          await refreshAfterChange(currentPath.value);
+          if (opened.value && deletable.includes(opened.value.remotePath)) doCloseOpened();
+          selectedPaths.value = selectedPaths.value.filter((path) => !deletable.includes(path));
+          // 删除项所在目录与当前目录常常是同一个，别连刷两遍
+          const dir = parentOf(deletable[0]);
+          await refreshAfterChange(dir);
+          if (dir !== currentPath.value) await refreshAfterChange(currentPath.value);
         } catch (error) {
           message.error((error as Error).message || '删除失败');
         }
@@ -2555,19 +2683,46 @@
    *  变更后刷新
    * ============================================================ */
 
+  /**
+   * 变更（新建/删除/上传/改名）后刷新左侧树与右侧列表。
+   * 关键点：树节点要刷的目录如果就是右侧刚列过的当前目录，直接复用那一份结果，
+   * 否则同一个目录会被连列两次甚至更多（删除一次曾经打 4 次 /rest/net/files/list）。
+   */
   async function refreshAfterChange(dir: string) {
     if (dir === currentPath.value) {
-      await loadDirectory(currentPath.value);
+      const page = await loadDirectory(currentPath.value);
+      if (page) {
+        applyTreeChildren(dir, page.items ?? []);
+        return;
+      }
+      // 列表被后来的请求顶掉（用户已经切目录），树还是得自己刷一次
+      await refreshTreeNode(dir);
+      return;
     }
     await refreshTreeNode(dir);
     // 改名的场景：原路径的父目录也要刷新
-    if (dir !== currentPath.value && parentOf(dir) === currentPath.value) {
+    if (parentOf(dir) === currentPath.value) {
       await loadDirectory(currentPath.value);
     }
   }
 
+  /** 把一份已经拿到的目录列表写进树（不再发请求）；树里没有对应节点就跳过 */
+  function applyTreeChildren(dirPath: string, list: SftpFileItem[]) {
+    if (dirPath === rootPath.value) {
+      treeData.value = sortForDir(list, dirPath).map(toTreeNode);
+      return;
+    }
+    const node = findTreeNode(dirPath);
+    if (node) node.children = sortForDir(list, dirPath).map(toTreeNode);
+  }
+
   /** 刷新按钮：左边树 + 右边当前目录一起刷（之前只有左边刷） */
   async function refreshAll() {
+    // 回收站视图：只重读回收站，不碰目录树
+    if (trashMode.value) {
+      await loadTrash();
+      return;
+    }
     if (!rootReady.value) return;
     await Promise.all([reloadTree(), loadDirectory(currentPath.value)]);
   }
@@ -2676,7 +2831,8 @@
         ? parentOf(renameTarget.value.remotePath)
         : formDir;
       await refreshAfterChange(dir);
-      if (dir !== currentPath.value) await loadDirectory(currentPath.value);
+      // 上面若已因"父目录是当前目录"刷过右侧，这里就不再重复
+      if (dir !== currentPath.value && parentOf(dir) !== currentPath.value) await loadDirectory(currentPath.value);
     } catch (error) {
       message.error((error as Error).message || '操作失败');
     } finally {
@@ -2927,13 +3083,18 @@
 
   const canGoUp = computed(() => !!rootPath.value && currentPath.value !== rootPath.value);
   function goUp() {
+    if (trashMode.value) {
+      closeTrash();
+      return;
+    }
     if (!canGoUp.value) return;
     void loadDirectory(parentOf(currentPath.value));
   }
 
   const TRASH_PAGE_SIZE = 200;
 
-  const trashVisible = ref(false);
+  /** 回收站当成工作区里的一个虚拟目录：true 时主区显示回收站列表，路径仍是原来的 currentPath */
+  const trashMode = ref(false);
   const trashLoading = ref(false);
   const trashLoadingMore = ref(false);
   const trashItems = ref<netFiles.TrashItem[]>([]);
@@ -2988,17 +3149,58 @@
     trashSelected.value = [...set];
   }
 
+  /** 回收站当前显示的条目: 按搜索词过滤(名称/原路径), 再按 header 的排序字段+方向排 */
+  const trashViewItems = computed<netFiles.TrashItem[]>(() => {
+    const kw = searchKeyword.value.trim().toLowerCase();
+    const list = kw
+      ? trashItems.value.filter(
+          (item) => item.name.toLowerCase().includes(kw) || item.path.toLowerCase().includes(kw),
+        )
+      : [...trashItems.value];
+    const dir = sortAsc.value ? 1 : -1;
+    list.sort((a, b) => {
+      if (sortKey.value === 'size') return (a.size - b.size) * dir;
+      if (sortKey.value === 'modified') return (a.deletedAt - b.deletedAt) * dir;
+      if (sortKey.value === 'type') return (Number(a.directory) - Number(b.directory)) * dir;
+      return a.name.localeCompare(b.name) * dir;
+    });
+    return list;
+  });
+
   const trashAllSelected = computed(
-    () => trashItems.value.length > 0 && trashSelected.value.length === trashItems.value.length,
+    () =>
+      trashViewItems.value.length > 0 &&
+      trashViewItems.value.every((item) => trashSelected.value.includes(item.id)),
   );
 
   function toggleTrashSelectAll(checked: boolean) {
-    trashSelected.value = checked ? trashItems.value.map((item) => item.id) : [];
+    trashSelected.value = checked ? trashViewItems.value.map((item) => item.id) : [];
   }
 
+  /** 进入回收站视图(工具栏按钮单击 / 左树条目双击)；离开时靠 closeTrash 回到原目录 */
   function openTrash() {
-    trashVisible.value = true;
+    if (trashMode.value) {
+      void loadTrash();
+      return;
+    }
+    trashMode.value = true;
+    opened.value = null;
+    clearSearch();
+    multiMode.value = false;
+    selectedPaths.value = [];
     void loadTrash();
+  }
+
+  /** 离开回收站, 回到进入前的目录; 还原可能改动了当前目录, 顺手刷一次列表 */
+  function closeTrash() {
+    if (!trashMode.value) return;
+    trashMode.value = false;
+    trashSelected.value = [];
+    // 回收站里输入的搜索词只对回收站有意义, 回目录时清掉, 免得目录搜索框莫名带着关键字
+    clearSearch();
+    void loadDirectory(currentPath.value);
+    // 从「用户 / 回收站」切回目录路径：面包屑内容变长，重新量一次折叠段数
+    void measurePath();
   }
 
   async function restoreOne(item: { id: string }) {
@@ -3010,12 +3212,50 @@
     await restoreIds([...trashSelected.value]);
   }
 
-  async function restoreAll() {
-    await restoreIds(trashItems.value.map((item) => item.id));
+  /** 全部还原: 批量操作先确认, 与清空回收站一致(避免误点把整个回收站倒回原处) */
+  function restoreAll() {
+    const ids = trashItems.value.map((item) => item.id);
+    if (!ids.length || trashLoading.value) return;
+    dialog.warning({
+      title: '全部还原',
+      content: `回收站里的 ${ids.length} 项会全部还原到各自原来的位置，原位置已有同名文件的那几项会被跳过。确定吗？`,
+      positiveText: '全部还原',
+      negativeText: '取消',
+      onPositiveClick: () => restoreIds(ids),
+    });
+  }
+
+  /** 彻底删除勾选项(不可恢复), 与还原区分开 */
+  function removeSelectedTrash() {
+    const ids = [...trashSelected.value];
+    if (!ids.length || trashLoading.value) return;
+    dialog.error({
+      title: '彻底删除',
+      content: `选中的 ${ids.length} 项会被直接删除，不会留在回收站，无法恢复。确定吗？`,
+      positiveText: '彻底删除',
+      negativeText: '取消',
+      onPositiveClick: async () => {
+        trashLoading.value = true;
+        try {
+          const result = await netFiles.deleteTrashItems({ mount: mountName.value || undefined, ids });
+          if (result.failed?.length) {
+            message.warning(`${result.deleted} 项已删除，${result.failed.length} 项失败`);
+          } else {
+            message.success(`已彻底删除 ${result.deleted} 项`);
+          }
+          await loadTrash();
+        } catch (error) {
+          message.error((error as Error).message || '删除失败');
+        } finally {
+          trashLoading.value = false;
+        }
+      },
+    });
   }
 
   async function restoreIds(ids: string[]) {
-    if (!ids.length) return;
+    if (!ids.length || trashLoading.value) return;
+    trashLoading.value = true;
     try {
       const result = await netFiles.restoreTrash({ mount: mountName.value || undefined, ids });
       if (result.failed?.length) {
@@ -3025,10 +3265,17 @@
       }
       if (result.conflicts?.length) message.warning(`${result.conflicts.length} 项因为原位置已有同名文件没还原`);
       await loadTrash();
-      await refreshAfterChange(currentPath.value);
-      await reloadTree();
+      if (trashMode.value) {
+        // 还在回收站里: 只静默刷一遍左树(还原可能让原目录多了条目), 不能切回目录视图
+        await reloadTree();
+      } else {
+        // refreshAfterChange 已经连带刷了左侧树，不用再 reloadTree（否则又多一条 list）
+        await refreshAfterChange(currentPath.value);
+      }
     } catch (error) {
       message.error((error as Error).message || '还原失败');
+    } finally {
+      trashLoading.value = false;
     }
   }
 
@@ -3103,6 +3350,8 @@
     if (!files.length) return;
     event.preventDefault();
     event.stopPropagation();
+    // 回收站是虚拟目录, 拖进来的文件没有落点
+    if (trashMode.value) return;
     if (!rootReady.value || !currentPath.value) return;
     await uploadFilesTo(currentPath.value, files);
   }
@@ -3323,6 +3572,12 @@
       void pasteInto(dir);
       return;
     }
+    // 回收站里 Delete = 彻底删除勾选项(有确认框); 勾选集合走 trashSelected, 不是 paths
+    if (event.key === 'Delete' && trashMode.value && trashSelected.value.length) {
+      event.preventDefault();
+      removeSelectedTrash();
+      return;
+    }
     // Delete 进回收站, Shift+Delete 彻底删
     if (event.key === 'Delete' && paths.length) {
       event.preventDefault();
@@ -3345,6 +3600,10 @@
     // Ctrl/Cmd+A 全选；Ctrl/Cmd+Shift+N 新建文件夹
     if (ctrl && event.key.toLowerCase() === 'a' && !searchActive.value) {
       event.preventDefault();
+      if (trashMode.value) {
+        toggleTrashSelectAll(true);
+        return;
+      }
       multiMode.value = true;
       selectAll();
       return;
@@ -3355,6 +3614,11 @@
       return;
     }
     // Backspace 上一级 / Enter 打开选中项
+    if (event.key === 'Backspace' && trashMode.value) {
+      event.preventDefault();
+      closeTrash();
+      return;
+    }
     if (event.key === 'Backspace' && canGoUp.value) {
       event.preventDefault();
       goUp();
@@ -3621,11 +3885,15 @@
     }
 
     .files-path-sep {
+      flex: 0 0 auto;
       margin: 0 1px;
       color: var(--n-text-color-3, #999);
     }
 
     .files-path-seg {
+      /* 非当前段不许被压缩：一压缩 scrollWidth 就和 clientWidth 相等，
+         hooks/usePathCrumbs 会误判「放得下」而不折叠，最后变成硬裁切 */
+      flex: 0 0 auto;
       color: var(--n-text-color-3, #999);
       cursor: pointer;
 
@@ -4020,42 +4288,110 @@
     white-space: nowrap;
   }
 
-  .trash-row {
-    display: flex;
+  /* 回收站一行: 勾选 | 图标 | 名称 | 原路径 | 删除时间 | 还原
+     .files-page .entry-row[data-v] 那条把行写成 flex(0-3-0), 这里必须同级提权, 否则 grid 不生效 */
+  .files-page .entry-row.trash-row {
+    display: grid;
+    grid-template-columns: auto 18px minmax(72px, 1fr) minmax(64px, 1.6fr) 100px auto;
     align-items: center;
     gap: 8px;
     width: 100%;
   }
 
-  .trash-path {
-    flex: 1;
+  /* 名称/路径/时间都在同一行, 位置不够就各自打省略号, 全名与原路径靠 title */
+  .trash-row .entry-name,
+  .trash-path,
+  .trash-time {
     min-width: 0;
     overflow: hidden;
-    text-overflow: ellipsis;
     white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .trash-row .entry-name {
+    font-size: 13px;
+  }
+
+  .trash-path {
+    font-size: 11px;
+  }
+
+  .trash-time {
     font-size: 12px;
   }
 
-  .files-trash-empty {
+  /* 刷新按钮: 背景透明, 与工具条同底色; loading 时图标自转而不是出现灰色禁用底 */
+  .trash-refresh {
+    background-color: transparent;
+  }
+
+  .trash-refresh .is-spinning {
+    animation: trash-refresh-spin 0.9s linear infinite;
+  }
+
+  @keyframes trash-refresh-spin {
+    from {
+      transform: rotate(0deg);
+    }
+
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  /* 回收站内容区: 给 loading 遮罩当定位父级 */
+  .files-trash-wrap {
+    position: relative;
+    min-height: 160px;
+  }
+
+  /* loading 遮罩: 盖住整块内容, 让勾选/还原/删除/清空在请求期间都点不到 */
+  .files-loading-mask {
+    position: absolute;
+    inset: 0;
+    z-index: 10;
     display: flex;
+    flex-direction: column;
+    align-items: center;
     justify-content: center;
-    padding: 40px 0;
+    gap: 6px;
+
+    /* 遮罩底色固定白/深两档: 不能用 --n-color, 它在文件区会被主题色覆盖成主色蓝(实测 #2d8cf0 72%) */
+    background: rgb(255 255 255 / 80%);
+    border-radius: 6px;
   }
 
-  /* 回收站列表区: 高度封顶 + 内部滚动, 条目少时自然矮, 条目多时也不撑高弹窗 */
-  .files-trash-body {
-    max-height: min(60vh, 520px);
-    overflow-y: auto;
+  body.ace-dark .files-loading-mask {
+    background: rgb(24 24 28 / 80%);
   }
 
-  /* 回收站批量操作条: 固定在列表上方, 不参与滚动 */
-  .files-trash-bar {
+  .files-loading-gif {
+    width: 126px;
+    height: auto;
+  }
+
+  /* 预览切图的过渡层: 只在屏幕中央放一块与图片相称的深灰占位框, 不铺满整屏 */
+  .files-preview-loading {
+    position: fixed;
+    z-index: 3000;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(52vw, 52vh, 480px);
+    height: min(52vw, 52vh, 480px);
     display: flex;
     align-items: center;
-    gap: 12px;
-    padding: 0 0 8px;
-    margin-bottom: 4px;
-    border-bottom: 1px solid var(--n-border-color, #efeff5);
+    justify-content: center;
+
+    /* 深灰固定档, 不吃主题色 */
+    background: #262629;
+    border-radius: 8px;
+    pointer-events: none;
+  }
+
+  .files-preview-loading-gif {
+    width: 96px;
+    height: auto;
   }
 
   .files-trash-more {

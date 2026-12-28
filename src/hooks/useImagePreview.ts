@@ -1,6 +1,6 @@
-import { computed, h, ref, type Ref } from 'vue';
+import { computed, h, ref, watch, type Ref } from 'vue';
 import { NIcon, useDialog, useMessage, type ImageRenderToolbarProps } from 'naive-ui';
-import { TrashOutline } from '@vicons/ionicons5';
+import { DownloadOutline, TrashOutline } from '@vicons/ionicons5';
 import * as netFiles from '@/api/netFiles';
 import type { SftpFileItem } from '@/api/netFiles';
 
@@ -29,34 +29,92 @@ export function useImagePreview(options: ImagePreviewOptions) {
 
   const previewShow = ref(false);
   const previewSrc = ref('');
+  /** 图还没 ready: 页面用它盖一层深灰底 + loading.gif, 避免切图瞬间露出上一张 */
+  const previewLoading = ref(false);
+  /** 原图地址（工具栏「下载」用，预览显示可能用后端重编码的大图） */
+  const previewOriginalSrc = ref('');
   /** 同一目录里的图片：工具栏 ‹ › 在它们之间切，不用关掉再点下一张 */
   const previewList = ref<SftpFileItem[]>([]);
   const previewIndex = ref(0);
   /** 切图时上一次的票据请求可能慢回来，序号对不上就丢掉，避免显示错图 */
   let previewReqId = 0;
 
+  /** 超过这个大小的图才走「后端重编码的预览图」，小图直接用原图（保住 PNG 透明 / GIF 动效） */
+  const LARGE_IMAGE_BYTES = 2 * 1024 * 1024;
+
   const previewCurrent = computed(() => previewList.value[previewIndex.value] || null);
+
+  /** 探测一个图片地址能否真的被浏览器画出来（大图原图在某些机器上 onerror 不触发但也不绘制） */
+  function canLoad(url: string) {
+    return new Promise<boolean>((resolve) => {
+      const probe = new Image();
+      probe.onload = () => resolve(true);
+      probe.onerror = () => resolve(false);
+      probe.src = url;
+    });
+  }
 
   async function loadPreviewSrc() {
     const item = previewCurrent.value;
     if (!item) {
       previewSrc.value = '';
+      previewOriginalSrc.value = '';
+      previewLoading.value = false;
       return;
     }
     const seq = ++previewReqId;
+    // 切图/重开的第一步就把上一张清掉: 新图没 ready 前不能让人看到旧图
+    previewSrc.value = '';
+    previewLoading.value = true;
     try {
       // 票据直连: 大图由浏览器流式加载, 不整块进内存
-      const url = await netFiles.signedFileUrl({
+      const original = await netFiles.signedFileUrl({
         mount: mount() || undefined,
         path: item.remotePath,
       });
       if (seq !== previewReqId) return;
-      previewSrc.value = url;
+      previewOriginalSrc.value = original;
+
+      // 手机原图(3000+ 边长、好几 MB) 直接当 <img> 时, 部分浏览器/显卡组合根本不绘制(整屏空白),
+      // 用后端按最大边 1600 重编码过的 JPEG 更稳, 流量也小一个数量级
+      if (item.size > LARGE_IMAGE_BYTES) {
+        const reencoded = await netFiles
+          .previewImageUrl({ mount: mount() || undefined, path: item.remotePath })
+          .catch(() => '');
+        if (seq !== previewReqId) return;
+        if (reencoded && (await canLoad(reencoded))) {
+          if (seq !== previewReqId) return;
+          previewSrc.value = reencoded;
+          previewLoading.value = false;
+          return;
+        }
+      }
+
+      // 走原图时也要等它真的能画出来(命中缓存则立即返回), 不然预览器拿到 src 也还是空
+      if (!(await canLoad(original))) {
+        if (seq !== previewReqId) return;
+        previewLoading.value = false;
+        message.error('这张图片无法预览，可点工具栏「下载原图」');
+        return;
+      }
+      if (seq !== previewReqId) return;
+      previewSrc.value = original;
+      previewLoading.value = false;
     } catch (error) {
       if (seq !== previewReqId) return;
+      previewLoading.value = false;
       message.error((error as Error).message || '图片加载失败');
     }
   }
+
+  /** 关掉预览就清干净: 下次重新打开第一张不会闪出上次那张 */
+  watch(previewShow, (show) => {
+    if (show) return;
+    previewReqId++;
+    previewSrc.value = '';
+    previewOriginalSrc.value = '';
+    previewLoading.value = false;
+  });
 
   /** 点图片 / 双击图片 / 右侧「全屏预览」都走这里 */
   function openPreview(item: SftpFileItem) {
@@ -105,6 +163,7 @@ export function useImagePreview(options: ImagePreviewOptions) {
           if (!rest.length) {
             previewShow.value = false;
             previewSrc.value = '';
+            previewLoading.value = false;
           } else {
             previewIndex.value = Math.min(previewIndex.value, rest.length - 1);
             void loadPreviewSrc();
@@ -118,7 +177,21 @@ export function useImagePreview(options: ImagePreviewOptions) {
     });
   }
 
-  /** 内置节点照原顺序摆，只在 download 前面插一个删除 */
+  /** 下载原图（预览显示的可能是后端重编码的大图，这里始终给原始文件） */
+  function downloadOriginal() {
+    const item = previewCurrent.value;
+    const url = previewOriginalSrc.value;
+    if (!item || !url) return;
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = item.fileName;
+    link.rel = 'noopener';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+  }
+
+  /** 内置节点照原顺序摆，只在 download 前面插一个删除，download 换成「下载原图」 */
   function renderPreviewToolbar({ nodes }: ImageRenderToolbarProps) {
     const remove = () =>
       h(
@@ -131,6 +204,17 @@ export function useImagePreview(options: ImagePreviewOptions) {
         },
         { default: () => h(TrashOutline) }
       );
+    const download = () =>
+      h(
+        NIcon,
+        {
+          size: 20,
+          title: '下载原图',
+          style: 'cursor: pointer; margin: 0 6px; color: var(--n-toolbar-icon-color);',
+          onClick: downloadOriginal,
+        },
+        { default: () => h(DownloadOutline) }
+      );
     return [
       nodes.prev,
       nodes.next,
@@ -140,7 +224,7 @@ export function useImagePreview(options: ImagePreviewOptions) {
       nodes.zoomOut,
       nodes.zoomIn,
       remove(),
-      nodes.download,
+      download(),
       nodes.close,
     ];
   }
@@ -148,6 +232,7 @@ export function useImagePreview(options: ImagePreviewOptions) {
   return {
     previewShow,
     previewSrc,
+    previewLoading,
     previewList,
     previewIndex,
     previewCurrent,
