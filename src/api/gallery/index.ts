@@ -54,9 +54,18 @@ export function getGalleryImages(
   return Alova.Get<GalleryPage>(`/api/gallery/list?${query.toString()}`, { cacheFor: 0 });
 }
 
+/**
+ * 批量取缩略图：一次请求拿回整页图墙的图片（后端返回 { "owner/name": dataURI }）。
+ * 替代「每张图一个 /api/gallery/image 请求」——一页 30 张曾经就是 30 次往返。
+ */
+export function getGalleryThumbs(items: string[]) {
+  if (!items.length) return Promise.resolve<Record<string, string>>({});
+  const query = new URLSearchParams({ items: items.join(',') });
+  return Alova.Get<Record<string, string>>(`/api/gallery/thumbs?${query.toString()}`, { cacheFor: 0 });
+}
+
 /** 账号列表（给 ADMIN 的 owner 多选下拉；普通用户调用后端返回 403） */
-export interface GalleryOwner {
-  owner: string;
+export interface GalleryOwner {  owner: string;
   count: number;
   lastModified?: number;
 }

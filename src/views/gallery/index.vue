@@ -117,7 +117,7 @@
             <div class="thumb" @click="onThumbClick(img)">
               <!-- 尺寸交给栅格：宽度撑满单元格，正方形裁切，具体一行几张见 .ace-thumbnails -->
               <n-image
-                :src="imageUrl(img)"
+                :src="thumbSrc(img)"
                 :preview-src="previewUrl(img)"
                 :preview-disabled="selectMode"
                 width="100%"
@@ -192,6 +192,7 @@
     deleteGalleryImages,
     getGalleryImages,
     getGalleryOwners,
+    getGalleryThumbs,
     searchGalleryOwners,
     rotateGalleryImage,
     uploadGalleryImage,
@@ -334,6 +335,41 @@
   function imageUrl(img: GalleryItem) {
     return urlOf(img, true);
   }
+  /**
+   * 批量缩略图：一次请求拿回整页（30 张）的图片，替代原来每张图一个 /api/gallery/image。
+   * key = owner/name，value 是 data URI，直接给 <n-image src> 用，浏览器不会再发图片请求。
+   */
+  const thumbs = ref<Record<string, string>>({});
+  /** 批量接口整体失败时才回退成"每张一个 URL"，否则图墙会整页空白 */
+  const thumbBatchFailed = ref(false);
+  /** 透明占位：批量结果还没回来时给 n-image，占位本身不会发网络请求 */
+  const BLANK_IMAGE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+  /** 批次序号：筛选/翻页期间可能有多批在飞，旧的结果回来不能覆盖新的 */
+  let thumbRequestSeq = 0;
+
+  function thumbKey(img: GalleryItem) {
+    return `${img.owner}/${img.name}`;
+  }
+
+  function thumbSrc(img: GalleryItem) {
+    return thumbs.value[thumbKey(img)] || (thumbBatchFailed.value ? imageUrl(img) : BLANK_IMAGE);
+  }
+
+  /** 取本批里还没有缩略图的那些（翻页时前几页已在 map 里，不重复拉） */
+  async function loadThumbs(items: GalleryItem[]) {
+    const missing = items.filter((img) => !thumbs.value[thumbKey(img)]);
+    if (!missing.length) return;
+    const seq = ++thumbRequestSeq;
+    try {
+      const batch = await getGalleryThumbs(missing.map((img) => thumbKey(img)));
+      if (seq !== thumbRequestSeq) return;
+      // 后端只回读成功的项，读不到的保持占位，下次刷新还会再试
+      thumbs.value = { ...thumbs.value, ...batch };
+      thumbBatchFailed.value = false;
+    } catch {
+      if (seq === thumbRequestSeq) thumbBatchFailed.value = true;
+    }
+  }
 
   function previewUrl(img: GalleryItem) {
     return urlOf(img, false);
@@ -416,6 +452,10 @@
       page.value = next;
       if (reset) {
         images.value = items;
+        // 筛选/排序变了，之前那批缩略图对不上新列表了，整块清掉重新取
+        thumbs.value = {};
+        thumbBatchFailed.value = false;
+        thumbRequestSeq++;
       } else {
         // 追加时按 owner/name 去重：翻页期间有人上传/删除会让同一张图跨页出现两次，
         // 重复 key 会让 Vue 渲染错位（还会闪一下）
@@ -428,6 +468,8 @@
       // SFTP 侧没法做服务端分页，后端会给出命中范围的总数，用它判断还有没有下一页
       hasMore.value = images.value.length < (data?.total ?? 0);
       loadFailed.value = false;
+      // 一次批量把本页缩略图取回来（不 await：不挡住列表渲染，占位/图片回来会各自更新）
+      void loadThumbs(items);
     } catch {
       // 拦截器已经提示过；这里只记录"这次是失败的"，用于空态显示 Retry
       loadFailed.value = true;
@@ -550,6 +592,14 @@
       );
       if (idx >= 0 && rotated) {
         images.value[idx] = rotated;
+        // 缩略图内容变了但文件名没变，批量缓存里那张 data URI 已过期，丢掉重新取
+        const key = thumbKey(rotated);
+        if (thumbs.value[key]) {
+          const next = { ...thumbs.value };
+          delete next[key];
+          thumbs.value = next;
+        }
+        void loadThumbs([rotated]);
       } else {
         await loadPage(true);
       }
@@ -657,11 +707,15 @@
       appliedOwners.value = [myAccount.value];
     }
     await Promise.all([loadPage(true), loadOwners()]);
-    observer = new IntersectionObserver((entries) => {
-      if (entries[0]?.isIntersecting && hasMore.value && !loading.value) {
-        loadPage();
-      }
-    });
+    observer = new IntersectionObserver(
+      (entries) => {
+        if (entries[0]?.isIntersecting && hasMore.value && !loading.value) {
+          loadPage();
+        }
+      },
+      // 提前一屏左右就开始取下一页：等真的滚到最底部才发请求，用户会先看到一段空白再等
+      { rootMargin: '0px 0px 600px 0px' }
+    );
     if (sentinel.value) observer.observe(sentinel.value);
   });
 

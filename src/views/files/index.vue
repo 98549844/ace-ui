@@ -274,7 +274,6 @@
                       />
                       <n-text
                         class="entry-name"
-                        :type="hit.directory ? 'primary' : undefined"
                         :title="hit.fileName"
                       >
                         {{ hit.fileName }}
@@ -344,7 +343,6 @@
                     <!-- 双击文件名不再拦截: 统一交给行的 dblclick, 目录→进入, 文件→打开 -->
                     <n-text
                       class="entry-name"
-                      :type="item.directory ? 'primary' : undefined"
                       :title="item.fileName"
                     >
                       {{ item.fileName }}
@@ -744,7 +742,7 @@
     ListOutline,
   } from '@vicons/ionicons5';
   import * as netFiles from '@/api/netFiles';
-  import type { SftpFileItem } from '@/api/netFiles';
+  import type { SftpFileItem, SftpPage } from '@/api/netFiles';
   import { formatBytes, formatEpochSecond } from '@/utils/format';
   import { usePathCrumbs } from '@/hooks/usePathCrumbs';
   import { useImagePreview } from '@/hooks/useImagePreview';
@@ -1569,7 +1567,7 @@
    *  右侧列表 / 预览
    * ============================================================ */
 
-  async function loadDirectory(path: string) {
+  async function loadDirectory(path: string, preloaded?: SftpPage) {
     const nextPath = path || rootPath.value;
     // 换目录时先把上一目录的内容清掉、标记成"未加载"，避免短暂显示旧数据/空态
     if (nextPath !== currentPath.value) {
@@ -1583,7 +1581,8 @@
     listLoading.value = true;
     const reqId = ++listReqId;
     try {
-      const page = await netFiles.listFiles({
+      // preloaded：调用方已经列过这个目录（进页面时树的根子项和右侧列表是同一目录），不再重复请求
+      const page = preloaded ?? await netFiles.listFiles({
         mount: mountName.value || undefined,
         path: currentPath.value,
         pageSize: PAGE_SIZE,
@@ -3376,8 +3375,15 @@
       currentPath.value = root.path;
       rootReady.value = true;
       selectedKeys.value = [];
-      await reloadTree();
-      await loadDirectory(root.path);
+      // 树的根子项和右侧列表列的是同一个目录：只请求一次，两边共用这份结果
+      // （原来 reloadTree() + loadDirectory() 会打两次 /rest/net/files/list）
+      const page = await netFiles.listFiles({
+        mount: root.mount || undefined,
+        path: root.path,
+        pageSize: PAGE_SIZE,
+      });
+      treeData.value = sortForDir(page.items ?? [], root.path).map(toTreeNode);
+      await loadDirectory(root.path, page);
     } catch (error) {
       message.error((error as Error).message || '初始化失败');
     } finally {

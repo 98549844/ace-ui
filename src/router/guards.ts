@@ -19,10 +19,6 @@ export function createRouterGuards(router: Router) {
   router.beforeEach(async (to, from, next) => {
     const Loading = window['$loading'] || null;
     Loading && Loading.start();
-    if (from.path === LOGIN_PATH && to.name === 'errorPage') {
-      next(PageEnum.BASE_HOME);
-      return;
-    }
 
     // Whitelist can be directly entered
     if (whitePathList.includes(to.path as PageEnum)) {
@@ -76,10 +72,13 @@ export function createRouterGuards(router: Router) {
 
     const redirectPath = (from.query.redirect || to.fullPath) as string;
     const redirect = decodeURIComponent(redirectPath);
-    // fullPath 带 query，等值时复用 to 对象；否则用字符串跳转，{path} 形式不会解析 query
-    const nextData = to.fullPath === redirect ? { ...to, replace: true } : redirect;
     asyncRouteStore.setDynamicRouteAdded(true);
-    next(nextData);
+    // 动态路由刚 add 完，必须让 router 以 path 重新匹配一次。
+    // 不能写成 next({...to, replace:true})：首次导航时 /files 这类页面还没注册，to 已经被解析成
+    // 404 路由（name = ErrorPageSon、matched 指向 ErrorPage），spread 之后 vue-router 按 name
+    // 解析，命中的仍是 404 组件 —— 于是地址栏是 /files、内容却渲染「你访问的页面不存在」。
+    const resolved = router.resolve(redirect);
+    next({ path: resolved.path, query: resolved.query, hash: resolved.hash, replace: true });
     Loading && Loading.finish();
   });
 

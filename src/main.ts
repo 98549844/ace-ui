@@ -2,7 +2,7 @@ import './styles/tailwind.css';
 import './styles/index.less';
 import { createApp } from 'vue';
 import { installSecureContextPolyfills } from '@/utils/secureContext';
-import { setupDiscreteApi, setupDirectives } from '@/plugins';
+import { setupDiscreteApi, setupDirectives, setupDialogKeyboard } from '@/plugins';
 import { setupI18n } from '@/locales';
 import App from './App.vue';
 import router, { setupRouter } from './router';
@@ -30,6 +30,9 @@ async function bootstrap() {
 
   // 注册全局自定义指令，如：v-permission权限指令
   setupDirectives(app);
+
+  // 弹窗键盘操作：← → 切按钮、Enter 确定、Esc 取消（覆盖 naive 全局 dialog 与自绘 .ace-dialog）
+  setupDialogKeyboard();
 
   // 注册全局方法，如：app.config.globalProperties.$message = message
   //setupGlobalMethods(app);
