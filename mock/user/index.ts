@@ -40,5 +40,5 @@ const adminInfo = {
 
 export default defineMock({
   '[POST]/api/login': () => resultSuccess({ token }),
-  '/api/admin_info': () => resultSuccess(adminInfo),
+  '/api/currentUserInfo': () => resultSuccess(adminInfo),
 });

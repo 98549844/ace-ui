@@ -39,7 +39,7 @@ export interface CurrentUser {
   desc?: string;
   roles: string[];
   permissions: PermissionItem[];
-  /** 仅登录接口返回，admin_info 不带 */
+  /** 仅登录接口返回，currentUserInfo 不带 */
   token?: string;
   preUri?: string;
 }
@@ -53,7 +53,7 @@ export function loginApi(data: LoginParams) {
 
 /** 当前用户：ace-ui 的 getInfo() 依赖这个结构 */
 export function getUserInfoApi() {
-  return Alova.Get<CurrentUser>('/api/admin_info');
+  return Alova.Get<CurrentUser>('/api/currentUserInfo');
 }
 
 /** 登出 */

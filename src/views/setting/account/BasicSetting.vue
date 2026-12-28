@@ -73,10 +73,10 @@
   onMounted(async () => {
     const cached = userStore.getUserInfo;
     fillForm(cached);
-    // 本地缓存可能是加字段前登录留下的（没有 mobile），再取一次最新 admin_info
+    // 本地缓存可能是加字段前登录留下的（没有 mobile），再取一次最新 currentUserInfo
     if (!cached?.mobile) {
       try {
-        const response = await fetch(`/api/admin_info?t=${Date.now()}`, {
+        const response = await fetch(`/api/currentUserInfo?t=${Date.now()}`, {
           headers: { satoken: userStore.getToken },
           credentials: 'same-origin',
           cache: 'no-store',
