@@ -862,6 +862,7 @@
        * 靠 space-evenly 自动分配间距，不靠 margin 硬撑（margin 叠起来会把第 4 个挤到下一行）。
        * 收起时同时 pointer-events: none，避免透明条挡住点击图片打开大图。
        */
+
       /* 多选态的勾选框：左上角，始终可点（不吃 .tools 的 pointer-events 规则） */
       .pick {
         position: absolute;
@@ -908,6 +909,7 @@
         flex: 0 0 auto;
         align-items: center;
         justify-content: center;
+
         /* 触屏上图标小、间距近，撑开点击区但不再影响布局（flex 里宽度固定为图标尺寸） */
         padding: 4px;
         margin: 0;

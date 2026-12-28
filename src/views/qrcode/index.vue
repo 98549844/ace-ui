@@ -180,6 +180,7 @@
 
         #dataInfo {
           border-color: var(--ace-border);
+
           /* 原生 input 的底色是 UA 默认白, 必须显式清掉 */
           background: transparent;
           color: var(--ace-text);

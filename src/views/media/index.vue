@@ -732,6 +732,7 @@
         top: 0;
         left: 0;
         right: 0;
+
         /* 只盖住缩略图区(正方形，尺寸随格子走)，下面的 owner 标签不被涂黑 */
         aspect-ratio: 1 / 1;
         z-index: 5;
