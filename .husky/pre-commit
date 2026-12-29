@@ -1,1 +1,10 @@
+# stylelint 18 要求 Node ^22.22.2 / ^24.15.0 / >=26。
+# 从 IDE / GUI 客户端触发的 git 常常拿到旧的 node(18/20), stylelint 一启动就挂在
+# "deprecatedHtmlTypeSelectors.union is not a function" 上, 提交直接被拒。
+# 这里先按 .nvmrc 切一次 node; 没有 nvm 的环境(CI)保持原样, 由 CI 自己保证版本。
+if [ -s "$HOME/.nvm/nvm.sh" ]; then
+  . "$HOME/.nvm/nvm.sh" >/dev/null 2>&1 || true
+  nvm use >/dev/null 2>&1 || nvm use 22 >/dev/null 2>&1 || true
+fi
+
 pnpm exec lint-staged

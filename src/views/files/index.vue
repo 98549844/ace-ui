@@ -339,8 +339,9 @@
             <!-- 回收站: 当成工作区里的一个虚拟目录, 列表/勾选/还原/彻底删除都在这里 -->
             <template v-if="trashMode">
               <div class="files-trash-wrap">
-                <!-- loading 用后端同一张 loading.gif；遮罩期间工具条按钮同时 disabled -->
-                <div v-if="trashLoading" class="files-loading-mask">
+                <!-- loading 用后端同一张 loading.gif；遮罩期间工具条按钮同时 disabled。
+                     批量操作(还原/彻底删除)期间由外层灰纱负责提示, 这里不要再叠一层, 否则两个提示同屏 -->
+                <div v-if="trashLoading && !busyLabel" class="files-loading-mask">
                   <img :src="loadingGif" class="files-loading-gif" alt="loading" />
                   <n-text depth="3" style="font-size: 12px">正在读取回收站…</n-text>
                 </div>
@@ -354,7 +355,9 @@
                       v-for="item in trashViewItems"
                       :key="item.id"
                       class="grid-item trash-grid-item"
+                      :class="{ 'is-selected': trashSelected.includes(item.id) }"
                       :title="`${item.name}\n${item.path}`"
+                      @click="selectTrashRow(item.id, $event)"
                     >
                       <n-checkbox
                         class="grid-check"
@@ -375,11 +378,16 @@
                   <template v-else>
                     <n-list hoverable>
                       <n-list-item v-for="item in trashViewItems" :key="item.id">
-                        <div class="entry-row trash-row">
+                        <div
+                          class="entry-row trash-row"
+                          :class="{ 'is-selected': trashSelected.includes(item.id) }"
+                          @click="selectTrashRow(item.id, $event)"
+                        >
                           <n-checkbox
                             :checked="trashSelected.includes(item.id)"
                             :disabled="trashLoading"
                             @update:checked="(checked: boolean) => toggleTrashSelect(item.id, checked)"
+                            @click.stop
                           />
                           <n-icon
                             :size="18"
@@ -395,7 +403,12 @@
                           >
                             {{ formatEpochSecond(item.deletedAt).slice(5) }}
                           </n-text>
-                          <n-button size="small" secondary :disabled="trashLoading" @click="restoreOne(item)">
+                          <n-button
+                            size="small"
+                            secondary
+                            :disabled="trashLoading"
+                            @click.stop="restoreOne(item)"
+                          >
                             还原
                           </n-button>
                         </div>
@@ -998,7 +1011,14 @@
       遮罩挡住所有点击/右键(鼠标事件被它吃掉), 键盘快捷键在 handleKeydown 里一并挡,
       避免上一笔还在搬对象时又发起第二笔, 造成同名/半成品目录之类的未知状态.
     -->
-    <div v-if="busyLabel" class="files-busy-mask" aria-busy="true">
+    <div
+      v-if="busyLabel"
+      ref="busyMaskRef"
+      class="files-busy-mask"
+      tabindex="-1"
+      :style="{ left: busyMaskLeft }"
+      aria-busy="true"
+    >
       <div class="files-busy-card">
         <div class="files-busy-bar"><span /></div>
         <n-text strong>{{ busyLabel }}</n-text>
@@ -1205,13 +1225,32 @@
    * 所以统一用 withBusy 包起来: 整页盖遮罩 + 顶部进度条 + 吃掉键盘/右键. */
   const busyLabel = ref('');
 
+  /* 遮罩改成 position: fixed 盖住整个右侧内容区(含顶部 header 与 tab 条), 只让出最左侧菜单栏;
+   * 菜单栏宽度会随折叠变化, 每次进入 processing 时实测一次边栏右边界, 不用写死 200px。 */
+  const busyMaskLeft = ref('0px');
+  const busyMaskRef = ref<HTMLElement | null>(null);
+
+  function measureBusyMaskLeft() {
+    let left = 0;
+    document.querySelectorAll('.layout-sider').forEach((el) => {
+      const rect = el.getBoundingClientRect();
+      if (rect.width > 0 && rect.right > left) left = rect.right;
+    });
+    busyMaskLeft.value = `${Math.max(0, Math.floor(left) - 1)}px`;
+  }
+
   async function withBusy<T>(label: string, task: () => Promise<T>): Promise<T> {
+    measureBusyMaskLeft();
     busyLabel.value = label;
     // 进入 processing 之后屏幕上只留遮罩: 把已经打开/正在关闭的 dialog 全关掉
     // (naive 的 dialog 要等 onPositiveClick 的 promise resolve 才真正卸载, 于是"确认框 + 遮罩"会叠着),
     // 避免处理期间还有第二个确认框在背后等人点, 点出来的第二笔和第一笔撞车。
     // 放到 nextTick 里做, 不在 dialog 自己的点击调用栈里销毁它自身。
-    void nextTick(() => dialog.destroyAll());
+    void nextTick(() => {
+      dialog.destroyAll();
+      // 焦点收进遮罩: 否则焦点还停在下面那个按钮上, 按 Enter/空格会直接再点一次它
+      busyMaskRef.value?.focus?.();
+    });
     try {
       return await task();
     } finally {
@@ -4091,6 +4130,18 @@
     trashSelected.value = [...set];
   }
 
+  /* 点行 = 选中这一行(单选, 清掉其它), 与资源管理器/目录列表里点行的习惯一致:
+     不必先勾 checkbox, 工具条的「还原选中/删除选中」就能用。
+     Ctrl/Cmd 点行 = 追加或取消这一行, 保留已勾的其它行。 */
+  function selectTrashRow(id: string, event?: MouseEvent) {
+    if (trashLoading.value) return;
+    if (event && (event.ctrlKey || event.metaKey)) {
+      toggleTrashSelect(id, !trashSelected.value.includes(id));
+      return;
+    }
+    trashSelected.value = [id];
+  }
+
   /** 回收站当前显示的条目: 按搜索词过滤(名称/原路径), 再按 header 的排序字段+方向排 */
   const trashViewItems = computed<netFiles.TrashItem[]>(() => {
     const kw = searchKeyword.value.trim().toLowerCase();
@@ -5543,23 +5594,29 @@
     min-height: 160px;
   }
 
-  /* 批量操作遮罩: 盖住整个 Files 页, 请求期间谁也点不到(遮罩自己吃掉鼠标事件) */
+  /* 批量操作遮罩: 盖住整个右侧内容区(含 header / tab 条 / 目录树 / 文件区),
+   * 只让出最左侧菜单栏(左边界由 busyMaskLeft 实测给出);
+   * 中性灰纱 + backdrop grayscale: 底下整片变成灰色只读态(不抽成全白, 仍看得清在动什么),
+   * 请求结束自动消失 */
   .files-busy-mask {
-    position: absolute;
-    inset: 0;
-    z-index: 2000;
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 3000;
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: center;
+    outline: none;
 
-    /* 固定白/深两档, 不吃主题变量(理由同 .files-loading-mask) */
-    background: rgb(255 255 255 / 55%);
+    /* 固定灰两档, 不吃主题变量(理由同 .files-loading-mask) */
+    background: rgb(84 88 96 / 16%);
+    backdrop-filter: grayscale(1);
     cursor: progress;
-    border-radius: 4px;
   }
 
   body.ace-dark .files-busy-mask {
-    background: rgb(24 24 28 / 55%);
+    background: rgb(0 0 0 / 32%);
   }
 
   .files-busy-card {
@@ -5567,7 +5624,6 @@
     flex-direction: column;
     align-items: center;
     gap: 8px;
-    margin-top: 96px;
     padding: 18px 26px 16px;
     min-width: 260px;
     background: #fff;

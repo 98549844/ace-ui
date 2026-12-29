@@ -146,7 +146,7 @@
   },
   "homepage": "https://github.com/98549844/ace-ui",
   "engines": {
-    "node": ">=20.19.0",
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0",
     "pnpm": ">=10"
   },
   "packageManager": "pnpm@12.11.2"
