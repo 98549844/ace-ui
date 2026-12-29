@@ -355,14 +355,17 @@ export async function previewImageUrl(params: { mount?: string; path: string }) 
 }
 
 /**
- * 取一个可以直接放进 <n-image src> 的地址(票据在 query 上)。
+ * 取一个可以直接放进 <n-image src> / <iframe src> 的地址(票据在 query 上)。
  * 不再走 blob: 大图不会整块进内存, 也不会因为 revoke 时机踩浏览器差异。
+ * inline=true 时后端返回 Content-Disposition: inline + 按扩展名的 Content-Type,
+ * 这样 <iframe> 会直接渲染(PDF), 而不是触发下载。
  * 注意票据 15 分钟过期, 过期后需要重新打开文件。
  */
-export async function signedFileUrl(params: { mount?: string; path: string }) {
+export async function signedFileUrl(params: { mount?: string; path: string; inline?: boolean }) {
   const { ticket } = await createTicket([params.path]);
   const query = new URLSearchParams({ ticket });
   if (params.mount) query.set('mount', params.mount);
+  if (params.inline) query.set('inline', '1');
   return `${baseUrl()}/download?${query.toString()}`;
 }
 

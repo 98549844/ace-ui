@@ -715,6 +715,47 @@
       </div>
     </n-modal>
 
+    <!-- PDF 预览: 双击 .pdf 弹这个大窗口, 内嵌浏览器自带 PDF 阅读器(iframe)。
+         下载/关闭直接用阅读器自带工具条和窗口右上 ✕（Esc / 点遮罩也能关），
+         这里不再重复放按钮 -->
+    <n-modal
+      v-model:show="pdfVisible"
+      preset="card"
+      class="files-pdf-modal"
+      :bordered="false"
+      :style="pdfModalStyle"
+      :title="pdfItem ? `${pdfItem.fileName} · ${formatBytes(pdfItem.size)}` : 'PDF 预览'"
+      @after-leave="closePdf"
+    >
+      <div class="files-pdf-body">
+        <div v-if="pdfLoading || pdfError" class="files-pdf-placeholder">
+          <n-spin v-if="pdfLoading" size="small" />
+          <template v-else>
+            <n-text depth="3">{{ pdfError }}</n-text>
+            <n-button size="tiny" secondary @click="pdfItem && openPdf(pdfItem)">重试</n-button>
+          </template>
+        </div>
+        <iframe
+          v-show="!pdfLoading && !pdfError"
+          :src="pdfUrl"
+          class="files-pdf-frame"
+          title="PDF 预览"
+        />
+
+        <!-- 与编辑器窗口同一套缩放把手: 左上角缩小、右下角放大（按住 header 可整体拖动） -->
+        <div
+          class="files-resize-handle is-tl"
+          title="拖拽调整窗口大小"
+          @pointerdown="startResize($event, 'tl', pdfBox)"
+        />
+        <div
+          class="files-resize-handle is-br"
+          title="拖拽调整窗口大小"
+          @pointerdown="startResize($event, 'br', pdfBox)"
+        />
+      </div>
+    </n-modal>
+
 
     <!-- 同名冲突: 覆盖 / 保留两者 / 跳过(以前 move/rename 是静默覆盖, 直接丢数据) -->
     <n-modal
@@ -939,6 +980,21 @@
   const saving = ref(false);
   /** 编辑大窗口（默认占页面 95%, 可拖拽左上/右下角改变大小） */
   const editorVisible = ref(false);
+
+  /* ---------- PDF 预览弹窗（双击 .pdf 打开, iframe 内嵌浏览器 PDF 阅读器） ---------- */
+  const pdfVisible = ref(false);
+  const pdfItem = ref<SftpFileItem | null>(null);
+  const pdfUrl = ref('');
+  const pdfLoading = ref(false);
+  const pdfError = ref('');
+  /** 与编辑器窗口同一套手感: 尺寸/偏移都是 px, 按住 header 拖、拖两个角缩放 */
+  const pdfBox = reactive({ w: 0, h: 0, dx: 0, dy: 0 });
+  const pdfModalStyle = computed(() => ({
+    width: `${pdfBox.w}px`,
+    height: `${pdfBox.h}px`,
+    left: `${pdfBox.dx}px`,
+    top: `${pdfBox.dy}px`,
+  }));
   /** 尺寸与偏移（naive 的 modal 靠 margin:auto 在 flex 里居中, 所以不能用 margin 改位置, 用 left/top 相对偏移） */
   const editorBox = reactive({ w: 0, h: 0, dx: 0, dy: 0 });
   const editorModalStyle = computed(() => ({
@@ -948,21 +1004,30 @@
     top: `${editorBox.dy}px`,
   }));
 
-  /** 按住 header 拖动整个弹窗: 直接改 editorBox.dx/dy(弹窗本身是按 dx/dy 定位的) */
-  let modalDrag: { startX: number; startY: number; baseX: number; baseY: number } | null = null;
+  /** 可拖动的弹窗盒: 尺寸 + 相对居中位置(left/top)的偏移 */
+  type FloatingBox = { w: number; h: number; dx: number; dy: number };
 
+  /** 按住 header 拖动整个弹窗: 改的是该弹窗自己的 box.dx/dy(窗口本身按 dx/dy 定位) */
+  let modalDrag: { startX: number; startY: number; baseX: number; baseY: number; box: FloatingBox } | null =
+    null;
+
+  /** 弹窗 header 拖拽: 编辑器窗口和 PDF 预览窗共用这一套 */
   function onModalPointerDown(event: PointerEvent) {
     const target = event.target as HTMLElement | null;
     if (!target) return;
-    const header = target.closest('.files-editor-modal .n-card-header');
-    if (!header) return;
+    const modal = target.closest('.files-editor-modal, .files-pdf-modal') as HTMLElement | null;
+    if (!modal) return;
+    const header = target.closest('.n-card-header');
+    if (!header || !modal.contains(header)) return;
     // header 里的按钮/单选框/输入框照旧是点按, 不要把点击当成拖拽
     if (target.closest('button, input, textarea, .n-radio-group, .n-base-selection')) return;
+    const box = modal.classList.contains('files-pdf-modal') ? pdfBox : editorBox;
     modalDrag = {
       startX: event.clientX,
       startY: event.clientY,
-      baseX: editorBox.dx,
-      baseY: editorBox.dy,
+      baseX: box.dx,
+      baseY: box.dy,
+      box,
     };
     document.body.classList.add('files-modal-dragging');
     document.addEventListener('pointermove', onModalPointerMove);
@@ -973,12 +1038,13 @@
   function onModalPointerMove(event: PointerEvent) {
     if (!modalDrag) return;
     // 弹窗是 flex 居中 + translate, 往左拖时最多拖到贴边, 不让窗口跑丢
-    const maxShiftX = Math.max(0, (editorBox.w / 2) - 40);
-    const maxShiftY = Math.max(0, (editorBox.h / 2) - 40);
+    const box = modalDrag.box;
+    const maxShiftX = Math.max(0, (box.w / 2) - 40);
+    const maxShiftY = Math.max(0, (box.h / 2) - 40);
     const shiftX = modalDrag.baseX + (event.clientX - modalDrag.startX);
     const shiftY = modalDrag.baseY + (event.clientY - modalDrag.startY);
-    editorBox.dx = Math.min(Math.max(shiftX, -maxShiftX), maxShiftX);
-    editorBox.dy = Math.min(Math.max(shiftY, -maxShiftY), maxShiftY);
+    box.dx = Math.min(Math.max(shiftX, -maxShiftX), maxShiftX);
+    box.dy = Math.min(Math.max(shiftY, -maxShiftY), maxShiftY);
   }
 
   function onModalPointerUp() {
@@ -995,19 +1061,28 @@
     editorBox.dy = 0;
   }
 
+  /** PDF 预览窗默认比编辑器略窄一点（页面够看, 还不至于糊住整个列表） */
+  function resetPdfBox() {
+    pdfBox.w = Math.round(window.innerWidth * 0.88);
+    pdfBox.h = Math.round(window.innerHeight * 0.88);
+    pdfBox.dx = 0;
+    pdfBox.dy = 0;
+  }
+
   /**
-   * 拖拽把手: br 只改宽高；tl 改宽高之外还要把窗口往鼠标方向平移, 
+   * 拖拽把手: br 只改宽高；tl 改宽高之外还要把窗口往鼠标方向平移,
    * 否则 flex 居中会让左上角"跑"得比鼠标慢一半。
+   * box 不传就是编辑器窗口, PDF 预览窗显式传自己的 pdfBox。
    */
-  function startResize(event: PointerEvent, corner: 'tl' | 'br') {
+  function startResize(event: PointerEvent, corner: 'tl' | 'br', box: FloatingBox = editorBox) {
     event.preventDefault();
     event.stopPropagation();
     const startX = event.clientX;
     const startY = event.clientY;
-    const startW = editorBox.w;
-    const startH = editorBox.h;
-    const startDx = editorBox.dx;
-    const startDy = editorBox.dy;
+    const startW = box.w;
+    const startH = box.h;
+    const startDx = box.dx;
+    const startDy = box.dy;
     const minW = 520;
     const minH = 380;
     const maxW = window.innerWidth - 16;
@@ -1017,17 +1092,20 @@
       const deltaX = moveEvent.clientX - startX;
       const deltaY = moveEvent.clientY - startY;
       if (corner === 'br') {
-        editorBox.w = Math.min(maxW, Math.max(minW, startW + deltaX));
-        editorBox.h = Math.min(maxH, Math.max(minH, startH + deltaY));
+        box.w = Math.min(maxW, Math.max(minW, startW + deltaX));
+        box.h = Math.min(maxH, Math.max(minH, startH + deltaY));
         return;
       }
       const w = Math.min(maxW, Math.max(minW, startW - deltaX));
       const h = Math.min(maxH, Math.max(minH, startH - deltaY));
-      editorBox.w = w;
-      editorBox.h = h;
-      // 居中容器里宽度每少一半, 左边缘就往右挪一半；left 是相对居中位置的位移, 于是只需补差值的一半
-      editorBox.dx = startDx + (startW - w) / 2;
-      editorBox.dy = startDy + (startH - h) / 2;
+      box.w = w;
+      box.h = h;
+      // 居中容器里宽度每少一半, 左边缘就往右挪一半；left 是相对居中位置的位移, 于是只需补差值的一半。
+      // 但放大时会把窗口顶出视口外, 所以偏移夹到"窗口刚好还在屏幕里"的范围
+      const maxDx = Math.max(0, (window.innerWidth - w) / 2 - 8);
+      const maxDy = Math.max(0, (window.innerHeight - h) / 2 - 8);
+      box.dx = Math.min(Math.max(startDx + (startW - w) / 2, -maxDx), maxDx);
+      box.dy = Math.min(Math.max(startDy + (startH - h) / 2, -maxDy), maxDy);
     };
     const onUp = () => {
       window.removeEventListener('pointermove', onMove);
@@ -1247,6 +1325,11 @@
 
   function isImageFile(item: SftpFileItem) {
     return IMAGE_EXTENSIONS.includes(extensionOf(item));
+  }
+
+  /** PDF 走弹窗内嵌预览, 不进文本编辑器（它的「源码」是二进制） */
+  function isPdfFile(item: SftpFileItem) {
+    return extensionOf(item) === 'pdf';
   }
 
   function fileIcon(item: SftpFileItem) {
@@ -1867,6 +1950,14 @@
       return;
     }
 
+    if (isPdfFile(item)) {
+      // PDF: 右侧不留「不支持预览」页, 直接在弹窗里看（关掉弹窗回到列表, 与图片一致）
+      opened.value = null;
+      openedKind.value = 'other';
+      void openPdf(item);
+      return;
+    }
+
     if (!isTextFile(item)) {
       // 不可编辑: 右侧保留文件信息(可下载), 同时弹窗说清楚原因
       openedKind.value = 'other';
@@ -1904,6 +1995,38 @@
     } finally {
       listLoading.value = false;
     }
+  }
+
+  /* ---------- PDF 预览弹窗（iframe 内嵌浏览器自带阅读器） ---------- */
+
+  /** 双击 .pdf: 换票据拿到 inline 地址, 交给 iframe 渲染 */
+  async function openPdf(item: SftpFileItem) {
+    pdfItem.value = item;
+    pdfUrl.value = '';
+    pdfError.value = '';
+    pdfLoading.value = true;
+    resetPdfBox();
+    pdfVisible.value = true;
+    try {
+      // inline=1: 后端回 Content-Disposition: inline + 按扩展名给 Content-Type,
+      // 否则 iframe 会把这个地址当下载, 窗口里只剩一片白
+      const url = await netFiles.signedFileUrl({
+        mount: mountName.value || undefined,
+        path: item.remotePath,
+        inline: true,
+      });
+      pdfUrl.value = url;
+    } catch (error) {
+      pdfError.value = (error as Error).message || 'PDF 打开失败';
+    } finally {
+      pdfLoading.value = false;
+    }
+  }
+
+  function closePdf() {
+    pdfVisible.value = false;
+    pdfUrl.value = '';
+    pdfError.value = '';
   }
 
   /* ---------- 图片全屏预览（细节在 hooks/useImagePreview） ---------- */
@@ -4124,6 +4247,52 @@
     flex: 1;
     flex-direction: column;
     min-height: 0;
+  }
+
+  /* PDF 预览窗口: 内容区不留内边距, iframe 铺满; 顶部只有标题（下载/关闭用阅读器自带工具条与 ✕） */
+  .files-pdf-modal {
+    position: relative; /* 缩放手把直接贴卡片边框定位 */
+    display: flex;
+    flex-direction: column;
+
+    /* 同编辑器窗口: 入场动画偶发卡住时直接钉成最终态, 别让整窗看不见 */
+    &:is(.fade-in-scale-up-transition-enter-from, .fade-in-scale-up-transition-enter-active) {
+      opacity: 1 !important;
+      transform: none !important;
+    }
+
+    .n-card-content {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+      padding: 0;
+      overflow: hidden;
+    }
+  }
+
+  .files-pdf-body {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    background-color: #525659; /* 浏览器 PDF 阅读器默认的深灰底, 加载瞬间不闪白 */
+  }
+
+  .files-pdf-frame {
+    display: block;
+    width: 100%;
+    height: 100%;
+    border: 0;
+  }
+
+  .files-pdf-placeholder {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: #fff;
   }
 
   /* 左上 / 右下的缩放手把: 贴在卡片边框的两个角上, 三角形里几条细斜线 */
