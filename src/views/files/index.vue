@@ -482,6 +482,17 @@
                     />
                   </span>
                   <span
+                    class="head-cell head-type"
+                    :class="{ 'is-sorted': sortKey === 'type' }"
+                    @click="toggleSort('type')"
+                  >
+                    Type
+                    <n-icon
+                      v-if="sortKey === 'type'"
+                      :component="sortAsc ? ArrowUpOutline : ArrowDownOutline"
+                    />
+                  </span>
+                  <span
                     class="head-cell head-size"
                     :class="{ 'is-sorted': sortKey === 'size' }"
                     @click="toggleSort('size')"
@@ -547,6 +558,10 @@
                       {{ item.fileName }}
                     </n-text>
                     <n-text v-if="item.symbolicLink" depth="3" class="entry-link">(link)</n-text>
+                    <!-- 类型列: 显示文件后缀(与表头 Type 列同宽), 目录统一 '-' -->
+                    <n-text depth="3" class="entry-type">
+                      {{ item.directory ? '-' : extensionOf(item) || '-' }}
+                    </n-text>
                     <n-text depth="3" class="entry-size">
                       {{ item.directory ? '-' : formatBytes(item.size) }}
                     </n-text>
@@ -4237,6 +4252,7 @@
       }
 
       .entry-link,
+      .entry-type,
       .entry-size,
       .entry-time {
         flex: none;
@@ -4244,12 +4260,23 @@
         white-space: nowrap;
       }
 
+      /* 类型列与表头 Type 同宽, 右对齐贴着 Size */
+      .entry-type {
+        width: 44px;
+        text-align: right;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      /* Size 列定宽右对齐: 数字位数不同也右缘齐, 表头才对得上 */
       .entry-size {
+        width: 68px;
+        text-align: right;
         margin-left: auto;
       }
 
       .entry-time {
-        width: 132px;
+        width: 118px;
         text-align: right;
       }
     }
@@ -4291,15 +4318,25 @@
         flex: 1 1 auto;
       }
 
-      /* 与行里 .entry-size 一致: 靠右顶到日期列左侧 */
-      .head-size {
+      /* 按文件后缀(type)排序: 行里没有这列, 固定宽度占位, 右对齐贴着 Size */
+      .head-type {
+        flex: none;
+        width: 44px;
         margin-left: auto;
+        justify-content: flex-end;
+      }
+
+      /* 与行里 .entry-size 一致: 定宽 80、右对齐, 右缘才对得上 */
+      .head-size {
+        flex: none;
+        width: 68px;
+        justify-content: flex-end;
       }
 
       /* 与行里 .entry-time 同宽, 右对齐 */
       .head-time {
         flex: none;
-        width: 132px;
+        width: 118px;
         justify-content: flex-end;
       }
     }
