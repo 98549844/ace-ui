@@ -168,15 +168,7 @@
                 </template>
                 {{ viewMode === 'grid' ? '网格' : '列表' }}
               </n-button>
-              <!-- 排序: 字段 + 升降序 -->
-              <n-dropdown trigger="click" :options="sortOptions" @select="handleSortSelect">
-                <n-button size="tiny" secondary>
-                  <template #icon>
-                    <n-icon :component="sortAsc ? ArrowUpOutline : ArrowDownOutline" />
-                  </template>
-                  {{ SORT_LABELS[sortKey] }}
-                </n-button>
-              </n-dropdown>
+              <!-- 排序已挪到列表表头的三列(名称 / Size / Update date), 这里不再放排序下拉 -->
             </n-space>
           </template>
 
@@ -325,8 +317,8 @@
                       />
                       <n-icon
                         :size="44"
-                        :component="item.directory ? Folder : DocumentOutline"
-                        :color="item.directory ? dirColor(item.name) : undefined"
+                        :component="item.directory ? Folder : fileIconByName(item.name).icon"
+                        :color="item.directory ? dirColor(item.name) : fileIconByName(item.name).color"
                       />
                       <div class="grid-name" :title="item.name">{{ item.name }}</div>
                       <div class="grid-meta">{{ formatEpochSecond(item.deletedAt).slice(5) }}</div>
@@ -343,8 +335,8 @@
                           />
                           <n-icon
                             :size="18"
-                            :component="item.directory ? Folder : DocumentOutline"
-                            :color="item.directory ? dirColor(item.name) : undefined"
+                            :component="item.directory ? Folder : fileIconByName(item.name).icon"
+                            :color="item.directory ? dirColor(item.name) : fileIconByName(item.name).color"
                           />
                           <n-text class="entry-name" :title="item.name">{{ item.name }}</n-text>
                           <n-text depth="3" class="trash-path" :title="item.path">{{ item.path }}</n-text>
@@ -439,7 +431,7 @@
                       <n-icon
                         :size="18"
                         :component="hit.directory ? Folder : fileIcon(hit)"
-                        :color="hit.directory ? dirColor(hit.fileName) : undefined"
+                        :color="hit.directory ? dirColor(hit.fileName) : fileIconColor(hit)"
                       />
                       <n-text
                         class="entry-name"
@@ -475,8 +467,46 @@
                 </template>
               </n-empty>
 
-              <n-list v-else-if="viewMode === 'list'" hoverable clickable>
-                <n-list-item v-for="item in items" :key="item.remotePath">
+              <template v-else-if="viewMode === 'list'">
+                <!-- 列表状态栏(表头): 三列与数据行对齐, 点列名切换排序（替代原来的排序下拉, 少占一格工具条） -->
+                <div class="files-list-head" :class="{ 'is-multi': multiMode }">
+                  <span
+                    class="head-cell head-name"
+                    :class="{ 'is-sorted': sortKey === 'name' }"
+                    @click="toggleSort('name')"
+                  >
+                    名称
+                    <n-icon
+                      v-if="sortKey === 'name'"
+                      :component="sortAsc ? ArrowUpOutline : ArrowDownOutline"
+                    />
+                  </span>
+                  <span
+                    class="head-cell head-size"
+                    :class="{ 'is-sorted': sortKey === 'size' }"
+                    @click="toggleSort('size')"
+                  >
+                    Size
+                    <n-icon
+                      v-if="sortKey === 'size'"
+                      :component="sortAsc ? ArrowUpOutline : ArrowDownOutline"
+                    />
+                  </span>
+                  <span
+                    class="head-cell head-time"
+                    :class="{ 'is-sorted': sortKey === 'modified' }"
+                    @click="toggleSort('modified')"
+                  >
+                    Update date
+                    <n-icon
+                      v-if="sortKey === 'modified'"
+                      :component="sortAsc ? ArrowUpOutline : ArrowDownOutline"
+                    />
+                  </span>
+                </div>
+
+                <n-list hoverable clickable>
+                  <n-list-item v-for="item in items" :key="item.remotePath">
                   <div
                     class="entry-row"
                     :class="{
@@ -507,7 +537,7 @@
                     <n-icon
                       :size="18"
                       :component="item.directory ? Folder : fileIcon(item)"
-                      :color="item.directory ? dirColor(item.fileName) : undefined"
+                      :color="item.directory ? dirColor(item.fileName) : fileIconColor(item)"
                     />
                     <!-- 双击文件名不再拦截: 统一交给行的 dblclick, 目录→进入, 文件→打开 -->
                     <n-text
@@ -525,7 +555,8 @@
                     </n-text>
                   </div>
                 </n-list-item>
-              </n-list>
+                </n-list>
+              </template>
 
               <!-- 网格视图: 图标 + 文件名, 交互与列表一致（点选/双击/右键/拖拽） -->
               <div v-else class="files-grid">
@@ -575,7 +606,7 @@
                     v-else
                     :size="40"
                     :component="item.directory ? Folder : fileIcon(item)"
-                    :color="item.directory ? dirColor(item.fileName) : undefined"
+                    :color="item.directory ? dirColor(item.fileName) : fileIconColor(item)"
                   />
                   <n-text class="grid-name">
                     {{ item.fileName }}
@@ -838,6 +869,7 @@
 
 <script lang="ts" setup>
   import { computed, h, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+  import type { Component } from 'vue';
   import { NIcon, useDialog, useMessage } from 'naive-ui';
   import type { DialogReactive, TreeOption } from 'naive-ui';
   import { Ckeditor } from '@ckeditor/ckeditor5-vue';
@@ -879,14 +911,28 @@
     Folder,
     FolderOpenOutline,
     FolderOutline,
-    ImageOutline,
     RefreshOutline,
     ArrowDownOutline,
     ArrowUpOutline,
-    CheckmarkOutline,
     GridOutline,
     ListOutline,
   } from '@vicons/ionicons5';
+  // 文件图标按扩展名区分: 只用图标库里现成的 File* / 媒体图标, 不自绘
+  import {
+    AudioOutlined,
+    FileExcelOutlined,
+    FileGifOutlined,
+    FileImageOutlined,
+    FileJpgOutlined,
+    FileMarkdownOutlined,
+    FilePdfOutlined,
+    FilePptOutlined,
+    FileTextOutlined,
+    FileUnknownOutlined,
+    FileWordOutlined,
+    FileZipOutlined,
+    VideoCameraOutlined,
+  } from '@vicons/antd';
   import * as netFiles from '@/api/netFiles';
   import type { SftpFileItem, SftpPage } from '@/api/netFiles';
   import { formatBytes, formatEpochSecond } from '@/utils/format';
@@ -908,6 +954,39 @@
   ];
 
   const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg', 'ico'];
+
+  /**
+   * 文件图标按扩展名区分（.pdf → PDF 图标、.docx → Word 图标…）。
+   * 左树 / 列表 / 网格 / 回收站共用这一张表，避免几处各挑一套图标。
+   * 颜色取各家品牌色的提亮版，暗色模式下也够对比；没有专门图标的落到通用文件图标。
+   */
+  type FileIconSpec = { icon: Component; color: string };
+
+  const FILE_ICON_RULES: Array<{ exts: string[]; icon: Component; color: string }> = [
+    { exts: ['pdf'], icon: FilePdfOutlined, color: '#e5484d' },
+    { exts: ['doc', 'docx', 'rtf', 'odt', 'pages'], icon: FileWordOutlined, color: '#4b8bf4' },
+    { exts: ['xls', 'xlsx', 'xlsm', 'csv', 'tsv', 'ods'], icon: FileExcelOutlined, color: '#2f9e5f' },
+    { exts: ['ppt', 'pptx', 'odp', 'key'], icon: FilePptOutlined, color: '#e06c3a' },
+    { exts: ['jpg', 'jpeg'], icon: FileJpgOutlined, color: '#a06bfa' },
+    { exts: ['gif'], icon: FileGifOutlined, color: '#a06bfa' },
+    { exts: ['png', 'bmp', 'webp', 'svg', 'ico', 'tif', 'tiff'], icon: FileImageOutlined, color: '#a06bfa' },
+    { exts: ['zip', 'rar', '7z', 'tar', 'gz', 'bz2', 'xz'], icon: FileZipOutlined, color: '#d4a017' },
+    { exts: ['mp4', 'mov', 'avi', 'mkv', 'webm', 'flv', 'wmv', 'm4v'], icon: VideoCameraOutlined, color: '#22a7c0' },
+    { exts: ['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a', 'wma'], icon: AudioOutlined, color: '#22a7c0' },
+    { exts: ['md', 'markdown'], icon: FileMarkdownOutlined, color: '#8a94a6' },
+    { exts: TEXT_EXTENSIONS, icon: FileTextOutlined, color: '#8a94a6' },
+  ];
+
+  /** 没有扩展名、或扩展名不认识的文件 */
+  const DEFAULT_FILE_ICON: FileIconSpec = { icon: FileUnknownOutlined, color: '#8a94a6' };
+
+  /** 按文件名选图标（目录不走这里，目录统一用实心 Folder） */
+  function fileIconByName(name: string): FileIconSpec {
+    const dot = name.lastIndexOf('.');
+    const ext = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+    const hit = ext ? FILE_ICON_RULES.find((rule) => rule.exts.includes(ext)) : undefined;
+    return hit ? { icon: hit.icon, color: hit.color } : DEFAULT_FILE_ICON;
+  }
 
   type FormMode = 'mkdir' | 'file' | 'rename';
 
@@ -1332,8 +1411,14 @@
     return extensionOf(item) === 'pdf';
   }
 
+  /** 列表/网格/搜索命中里的文件图标（按扩展名） */
   function fileIcon(item: SftpFileItem) {
-    return isImageFile(item) ? ImageOutline : DocumentOutline;
+    return fileIconByName(item.fileName).icon;
+  }
+
+  /** 与 fileIcon 配套的颜色（模板里 :color 直接用） */
+  function fileIconColor(item: SftpFileItem) {
+    return fileIconByName(item.fileName).color;
   }
 
   function isCut(item: SftpFileItem) {
@@ -1380,20 +1465,6 @@
   const sortKey = ref<SortKey>(storedSort.key);
   const sortAsc = ref<boolean>(storedSort.asc);
 
-  const sortOptions = computed(() => {
-    const check = (key: SortKey) => () =>
-      sortKey.value === key ? h(NIcon, { component: CheckmarkOutline }) : null;
-    return [
-      { key: 'name', label: '名称', icon: check('name') },
-      { key: 'size', label: '大小', icon: check('size') },
-      { key: 'type', label: '类型', icon: check('type') },
-      { key: 'modified', label: '修改时间', icon: check('modified') },
-      { type: 'divider', key: 'd1' },
-      { key: 'asc', label: '升序', icon: () => (sortAsc.value ? h(NIcon, { component: CheckmarkOutline }) : null) },
-      { key: 'desc', label: '降序', icon: () => (sortAsc.value ? null : h(NIcon, { component: CheckmarkOutline })) },
-    ];
-  });
-
   /** 只有两种视图, 直接对切；不做"先弹菜单再选"（3 种以上再改回下拉） */
   function toggleView() {
     viewMode.value = viewMode.value === 'grid' ? 'list' : 'grid';
@@ -1402,10 +1473,13 @@
     if (viewMode.value === 'grid' && !trashMode.value) void hydrateThumbs(items.value);
   }
 
-  function handleSortSelect(key: string) {
-    if (key === 'asc') sortAsc.value = true;
-    else if (key === 'desc') sortAsc.value = false;
-    else if (key in SORT_LABELS) sortKey.value = key as SortKey;
+  /** 点列表表头的某一列: 同一列再点就翻转升降序, 换列则回到升序 */
+  function toggleSort(key: SortKey) {
+    if (sortKey.value === key) sortAsc.value = !sortAsc.value;
+    else {
+      sortKey.value = key;
+      sortAsc.value = true;
+    }
     localStorage.setItem(SORT_KEY, JSON.stringify({ key: sortKey.value, asc: sortAsc.value }));
     applySort();
   }
@@ -1496,7 +1570,9 @@
     const raw = (option as TreeOption & { raw?: SftpFileItem }).raw;
     const isDir = raw ? raw.directory : !option.isLeaf;
     if (!isDir) {
-      return h(NIcon, { size: 22 }, { default: () => h(DocumentOutline) });
+      // 左树里的文件也按扩展名给对应图标, 与右侧列表/网格保持一致
+      const spec = fileIconByName(raw?.fileName ?? String(option.label ?? ''));
+      return h(NIcon, { size: 22, color: spec.color }, { default: () => h(spec.icon) });
     }
     const name = (raw?.fileName ?? String(option.label ?? '')).toLowerCase();
     // 实心 Folder（不是 FolderOutline）: 灰色用主题变量, 暗色模式下自动跟着变
@@ -4175,6 +4251,56 @@
       .entry-time {
         width: 132px;
         text-align: right;
+      }
+    }
+
+    /* 列表状态栏(表头): 三列与数据行对齐, 点列名切换排序 */
+    .files-list-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      box-sizing: border-box;
+
+      /* 行首是 [图标 18px] + gap 10, 表头留同样的缩进, 名称列才和数据列对得上 */
+      padding: 6px 20px 6px 48px;
+      border-bottom: 1px solid var(--n-border-color, rgb(128 128 128 / 20%));
+      font-size: 12px;
+      line-height: 18px;
+      color: var(--n-text-color-3, #999);
+      user-select: none;
+
+      /* 多选时每行前面多一个复选框 + gap, 表头跟着让位 */
+      &.is-multi {
+        padding-left: 76px;
+      }
+
+      .head-cell {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        cursor: pointer;
+
+        &:hover,
+        &.is-sorted {
+          color: var(--n-text-color, #333);
+        }
+      }
+
+      .head-name {
+        min-width: 0;
+        flex: 1 1 auto;
+      }
+
+      /* 与行里 .entry-size 一致: 靠右顶到日期列左侧 */
+      .head-size {
+        margin-left: auto;
+      }
+
+      /* 与行里 .entry-time 同宽, 右对齐 */
+      .head-time {
+        flex: none;
+        width: 132px;
+        justify-content: flex-end;
       }
     }
 
