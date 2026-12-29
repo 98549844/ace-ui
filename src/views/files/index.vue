@@ -1,6 +1,6 @@
 <template>
   <div class="files-page">
-    <!-- 左：目录树 / 中：拖拽分隔条（调节左右比例） / 右：目录内容 -->
+    <!-- 左: 目录树 / 中: 拖拽分隔条（调节左右比例） / 右: 目录内容 -->
     <div ref="layoutEl" class="files-layout">
       <div class="files-pane files-pane--tree" :style="{ width: `${leftWidth}px` }">
         <n-card size="small" :segmented="{ content: true, footer: 'soft' }">
@@ -22,11 +22,11 @@
             @dragleave="handleTreeAreaDragLeave"
             @drop.prevent="handleTreeAreaDrop"
           >
-            <!-- 首次加载：先占位，避免先闪 empty 图标 -->
+            <!-- 首次加载: 先占位, 避免先闪 empty 图标 -->
             <div v-if="treeLoading && !treeData.length" class="files-placeholder files-placeholder--tree">
               <n-spin size="small" />
             </div>
-            <!-- 根目录为空时不画树，直接给个空状态 -->
+            <!-- 根目录为空时不画树, 直接给个空状态 -->
             <n-empty v-else-if="!treeData.length" description="empty" size="small">
               <template #icon>
                 <n-icon :component="FolderOpenOutline" />
@@ -61,7 +61,7 @@
         </n-card>
       </div>
 
-      <!-- 拖拽分隔条：左右拖动调节树的宽度 -->
+      <!-- 拖拽分隔条: 左右拖动调节树的宽度 -->
       <div
         class="files-splitter"
         :class="{ 'is-active': splitting }"
@@ -72,7 +72,7 @@
         <span class="files-splitter__grip" />
       </div>
 
-      <!-- 右：目录内容 / 文件内容 -->
+      <!-- 右: 目录内容 / 文件内容 -->
       <div
         class="files-pane files-pane--main"
         :class="{ 'is-os-dragover': osDragOver }"
@@ -87,9 +87,9 @@
               <n-icon :component="trashMode ? ArchiveOutline : FolderOpenOutline" />
               <!-- 路径紧凑显示: garlam/IdeaProjects/application 这种, 不要 "Home: a / b / c" 的空格;
                    太长时按主流做法折中间: 首段 + … + 末尾若干段, 宽度变了实时重算。
-                   回收站当成一个虚拟目录，面包屑显示 "用户 / 回收站"，点用户名回原目录；
-                   全部分支都放在同一个 .files-path 里 —— 之前用 v-if/v-else 两个兄弟 span 时，
-                   在 n-space 插槽中来回切换后会残留两份 DOM，路径就被画了两遍 -->
+                   回收站当成一个虚拟目录, 面包屑显示 "用户 / 回收站", 点用户名回原目录；
+                   全部分支都放在同一个 .files-path 里 —— 之前用 v-if/v-else 两个兄弟 span 时, 
+                   在 n-space 插槽中来回切换后会残留两份 DOM, 路径就被画了两遍 -->
               <span ref="pathRef" class="files-path" :title="currentPath">
                 <template v-if="trashMode">
                   <span class="files-path-seg" @click="closeTrash">
@@ -112,7 +112,7 @@
                     >
                       <span class="files-path-seg files-path-more">…</span>
                     </n-dropdown>
-                    <!-- 只有真的折了中间段才再补一个斜杠，否则会出现 "garlam / / gallery" -->
+                    <!-- 只有真的折了中间段才再补一个斜杠, 否则会出现 "garlam / / gallery" -->
                     <span v-if="hiddenCrumbs.length" class="files-path-sep">/</span>
                   </template>
                   <template v-for="(crumb, index) in tailCrumbs" :key="crumb.path">
@@ -129,7 +129,7 @@
               </span>
               <n-text v-if="trashMode" depth="3" style="font-size: 12px">
                 共 {{ trashTotal }} 项{{ trashHasMore ? `（已加载 ${trashItems.length}）` : '' }}{{
-                  trashSelected.length ? `，已选 ${trashSelected.length}` : ''
+                  trashSelected.length ? `, 已选 ${trashSelected.length}` : ''
                 }}
               </n-text>
               <n-text v-else-if="selectedPaths.length > 1" depth="3" style="font-size: 12px">
@@ -156,7 +156,7 @@
                   <n-icon :component="SearchOutline" />
                 </template>
               </n-input>
-              <!-- 视图模式：只有列表 / 网格两种，点一下直接切（以后到 3 种以上再改回下拉让人选） -->
+              <!-- 视图模式: 只有列表 / 网格两种, 点一下直接切（以后到 3 种以上再改回下拉让人选） -->
               <n-button
                 size="tiny"
                 secondary
@@ -168,7 +168,7 @@
                 </template>
                 {{ viewMode === 'grid' ? '网格' : '列表' }}
               </n-button>
-              <!-- 排序：字段 + 升降序 -->
+              <!-- 排序: 字段 + 升降序 -->
               <n-dropdown trigger="click" :options="sortOptions" @select="handleSortSelect">
                 <n-button size="tiny" secondary>
                   <template #icon>
@@ -180,7 +180,7 @@
             </n-space>
           </template>
 
-          <!-- 工具条单独一行：按钮多，塞在 card header 里会和面包屑重叠 -->
+          <!-- 工具条单独一行: 按钮多, 塞在 card header 里会和面包屑重叠 -->
           <!-- 回收站视图: 原弹窗里的按钮全部搬到这一行, 另加"删除选中"(彻底删除) -->
           <n-space v-if="trashMode" class="files-toolbar" :size="8" :wrap="true" align="center">
             <n-button size="tiny" quaternary title="返回原目录" @click="closeTrash">
@@ -296,7 +296,7 @@
           </n-space>
 
           <n-spin :show="listLoading && listLoaded">
-            <!-- 回收站：当成工作区里的一个虚拟目录，列表/勾选/还原/彻底删除都在这里 -->
+            <!-- 回收站: 当成工作区里的一个虚拟目录, 列表/勾选/还原/彻底删除都在这里 -->
             <template v-if="trashMode">
               <div class="files-trash-wrap">
                 <!-- loading 用后端同一张 loading.gif；遮罩期间工具条按钮同时 disabled -->
@@ -378,7 +378,7 @@
               </div>
             </template>
 
-            <!-- 打开的文件：图片预览 / 文本编辑 / 不支持的类型 -->
+            <!-- 打开的文件: 图片预览 / 文本编辑 / 不支持的类型 -->
             <template v-else-if="opened">
               <n-space align="center" :size="8" style="margin-bottom: 8px" :wrap="false">
                 <n-button size="tiny" quaternary title="返回（Backspace）" @click="closeOpened">
@@ -395,7 +395,7 @@
                 </n-space>
               </n-space>
 
-              <!-- 文本：编辑在独立的大窗口里(占页面 95%)，这里只提示 -->
+              <!-- 文本: 编辑在独立的大窗口里(占页面 95%), 这里只提示 -->
               <n-alert v-if="openedKind === 'text'" type="info" :bordered="false">
                 <n-space align="center" :size="12">
                   <n-text>「{{ opened.fileName }}」已在编辑器窗口打开</n-text>
@@ -405,11 +405,11 @@
 
               <!-- 其它类型 -->
               <n-alert v-else type="info" :bordered="false">
-                该文件类型不支持预览/编辑，可用「下载」拿到原文件，或右键查看属性。
+                该文件类型不支持预览/编辑, 可用「下载」拿到原文件, 或右键查看属性。
               </n-alert>
             </template>
 
-            <!-- 目录内容：list item 一行一个 -->
+            <!-- 目录内容: list item 一行一个 -->
             <template v-else>
               <!-- 搜索结果: 命中项来自当前目录及其子目录(后端递归, 限 300 条) -->
               <template v-if="searchActive">
@@ -456,7 +456,7 @@
                 </n-list>
               </template>
 
-              <!-- 首次加载：先给个占位，不要先闪一下 empty 图标再变成文件列表 -->
+              <!-- 首次加载: 先给个占位, 不要先闪一下 empty 图标再变成文件列表 -->
               <div v-else-if="listLoading && !items.length && !listLoaded" class="files-placeholder files-placeholder--list">
                 <n-spin size="small" />
                 <n-text depth="3" style="font-size: 12px">正在读取目录…</n-text>
@@ -527,7 +527,7 @@
                 </n-list-item>
               </n-list>
 
-              <!-- 网格视图：图标 + 文件名，交互与列表一致（点选/双击/右键/拖拽） -->
+              <!-- 网格视图: 图标 + 文件名, 交互与列表一致（点选/双击/右键/拖拽） -->
               <div v-else class="files-grid">
                 <div
                   v-for="item in items"
@@ -607,7 +607,7 @@
       移动 {{ pointerDrag.paths.length }} 项
     </div>
 
-    <!-- 右键菜单：树节点和内容行共用一套，位置交给 n-dropdown 的 manual + x/y -->
+    <!-- 右键菜单: 树节点和内容行共用一套, 位置交给 n-dropdown 的 manual + x/y -->
     <n-dropdown
       trigger="manual"
       placement="bottom-start"
@@ -642,7 +642,7 @@
       </template>
     </n-modal>
 
-    <!-- 文件编辑：整页 95% 的大窗口，CKEditor 占满剩余空间 -->
+    <!-- 文件编辑: 整页 95% 的大窗口, CKEditor 占满剩余空间 -->
     <n-modal
       v-model:show="editorVisible"
       preset="card"
@@ -676,7 +676,7 @@
 
       <div class="files-editor-body">
         <n-alert v-if="previewTruncated" type="warning" :bordered="false" style="margin-bottom: 8px">
-          文件较大，只载入了前 {{ formatBytes(editLimit) }}，为避免截断内容这里只读展示。
+          文件较大, 只载入了前 {{ formatBytes(editLimit) }}, 为避免截断内容这里只读展示。
         </n-alert>
         <Ckeditor
           v-if="editorMode === 'rich' && richCapable"
@@ -700,7 +700,7 @@
           @keydown.tab.prevent="insertIndent"
         />
 
-        <!-- 拖拽改变窗口大小：左上角缩小、右下角放大（naive 的 modal 不支持 resizable，自己挂两个把手） -->
+        <!-- 拖拽改变窗口大小: 左上角缩小、右下角放大（naive 的 modal 不支持 resizable, 自己挂两个把手） -->
         <div
           class="files-resize-handle is-tl"
           title="拖拽调整窗口大小"
@@ -726,7 +726,7 @@
     >
       <n-space vertical :size="10">
         <n-text depth="3" style="font-size: 13px">
-          目标目录里已经有同名的 {{ conflictItems.length }} 项，要怎么处理？
+          目标目录里已经有同名的 {{ conflictItems.length }} 项, 要怎么处理？
         </n-text>
         <div class="conflict-list">
           <div v-for="item in conflictItems.slice(0, 6)" :key="item.target" class="conflict-item">
@@ -740,7 +740,7 @@
       </n-space>
       <template #footer>
         <n-space justify="space-between" align="center" :wrap="false">
-          <n-text depth="3" style="font-size: 12px">「覆盖」会替换掉同名文件，无法撤销</n-text>
+          <n-text depth="3" style="font-size: 12px">「覆盖」会替换掉同名文件, 无法撤销</n-text>
           <n-space :size="8" :wrap="false">
             <n-button size="small" quaternary @click="chooseConflict('skip')">跳过</n-button>
             <n-button size="small" secondary type="primary" @click="chooseConflict('keepBoth')">
@@ -775,9 +775,9 @@
     </n-modal>
 
     <!--
-      图片全屏预览：naive 的 n-image-preview 自带 上一张/下一张、左转/右转、原图尺寸、
-      放大/缩小、下载、关闭 共 9 个工具栏按钮，滚轮缩放 + 拖动 + 双击放大也都在组件里。
-      它没有删除，用 render-toolbar 把内置按钮原样摆回去、在下载前面插一个删除。
+      图片全屏预览: naive 的 n-image-preview 自带 上一张/下一张、左转/右转、原图尺寸、
+      放大/缩小、下载、关闭 共 9 个工具栏按钮, 滚轮缩放 + 拖动 + 双击放大也都在组件里。
+      它没有删除, 用 render-toolbar 把内置按钮原样摆回去、在下载前面插一个删除。
     -->
     <n-image-preview
       v-model:show="previewShow"
@@ -850,13 +850,13 @@
   import { formatBytes, formatEpochSecond } from '@/utils/format';
   import { usePathCrumbs } from '@/hooks/usePathCrumbs';
   import { useImagePreview } from '@/hooks/useImagePreview';
-  // 与后端 static/assets/images/loading.gif 同一张图：dev 没有 /assets 代理、生产 /assets 归前端产物，所以在前端留一份
+  // 与后端 static/assets/images/loading.gif 同一张图: dev 没有 /assets 代理、生产 /assets 归前端产物, 所以在前端留一份
   import loadingGif from '@/assets/images/loading.gif';
 
-  /** 一次最多列多少条（SFTP 没有服务端分页，后端是列举后切片） */
+  /** 一次最多列多少条（SFTP 没有服务端分页, 后端是列举后切片） */
   const PAGE_SIZE = 500;
 
-  /** 文本编辑一次最多读多少字节，超过就只读展示，避免保存时把文件截断 */
+  /** 文本编辑一次最多读多少字节, 超过就只读展示, 避免保存时把文件截断 */
   const editLimit = 2 * 1024 * 1024;
 
   const TEXT_EXTENSIONS = [
@@ -878,15 +878,15 @@
   const rootPath = ref('/');
   const rootReady = ref(false);
 
-  /* ---------- 左：目录树 ---------- */
+  /* ---------- 左: 目录树 ---------- */
   const treeData = ref<TreeOption[]>([]);
   const treeLoading = ref(false);
   const expandedKeys = ref<string[]>([]);
   const selectedKeys = ref<string[]>([]);
 
-  /* ---------- 右：目录内容 ---------- */
+  /* ---------- 右: 目录内容 ---------- */
   const currentPath = ref('/');
-  /** 面包屑：rootPath 为第一段，之后逐级可点 */
+  /** 面包屑: rootPath 为第一段, 之后逐级可点 */
   const crumbs = computed(() => {
     const root = rootPath.value || '/';
     const rel = currentPath.value.startsWith(root) ? currentPath.value.slice(root.length) : '';
@@ -898,7 +898,7 @@
       acc = `${acc}/${seg}`;
       list.push({ label: seg, path: acc });
     }
-    // 切换目录 / 切挂载的过渡帧里 rootPath 与 currentPath 可能不同步，会算出重复段，
+    // 切换目录 / 切挂载的过渡帧里 rootPath 与 currentPath 可能不同步, 会算出重复段, 
     // 相邻同一 path 只保留一个（否则面包屑会出现两遍同样的路径）
     return list.filter((crumb, index) => index === 0 || crumb.path !== list[index - 1].path);
   });
@@ -908,18 +908,18 @@
 
   const items = ref<SftpFileItem[]>([]);
   const listLoading = ref(false);
-  /** 当前目录是否已经成功加载过一次（false 时不要显示 empty，先显示占位） */
+  /** 当前目录是否已经成功加载过一次（false 时不要显示 empty, 先显示占位） */
   const listLoaded = ref(false);
   const activePath = ref('');
 
   /* ---------- 多选 ---------- */
   const multiMode = ref(false);
   const selectedPaths = ref<string[]>([]);
-  /** 最近一次点击落在哪一栏：决定 Ctrl+C/X 与右键批量操作作用在树的选中集合还是列表的选中集合 */
+  /** 最近一次点击落在哪一栏: 决定 Ctrl+C/X 与右键批量操作作用在树的选中集合还是列表的选中集合 */
   const activePanel = ref<'tree' | 'list'>('list');
   /** shift 连选的锚点 */
   const lastAnchorPath = ref('');
-  /** 树节点这次点击是否带修饰键（naive 的 selected-keys 回调拿不到事件，只能在 node-props 里记一笔） */
+  /** 树节点这次点击是否带修饰键（naive 的 selected-keys 回调拿不到事件, 只能在 node-props 里记一笔） */
   let treeSelectModifier = false;
 
   /* ---------- 剪贴板 / 拖拽 ---------- */
@@ -936,9 +936,9 @@
   let listReqId = 0;
   const previewTruncated = ref(false);
   const saving = ref(false);
-  /** 编辑大窗口（默认占页面 95%，可拖拽左上/右下角改变大小） */
+  /** 编辑大窗口（默认占页面 95%, 可拖拽左上/右下角改变大小） */
   const editorVisible = ref(false);
-  /** 尺寸与偏移（naive 的 modal 靠 margin:auto 在 flex 里居中，所以不能用 margin 改位置，用 left/top 相对偏移） */
+  /** 尺寸与偏移（naive 的 modal 靠 margin:auto 在 flex 里居中, 所以不能用 margin 改位置, 用 left/top 相对偏移） */
   const editorBox = reactive({ w: 0, h: 0, dx: 0, dy: 0 });
   const editorModalStyle = computed(() => ({
     width: `${editorBox.w}px`,
@@ -986,7 +986,7 @@
     document.removeEventListener('pointermove', onModalPointerMove);
   }
 
-  /** 每次打开都回到默认尺寸（屏幕 90%，上下左右居中），避免上次拖过的怪尺寸留到下一个文件 */
+  /** 每次打开都回到默认尺寸（屏幕 90%, 上下左右居中）, 避免上次拖过的怪尺寸留到下一个文件 */
   function resetEditorBox() {
     editorBox.w = Math.round(window.innerWidth * 0.9);
     editorBox.h = Math.round(window.innerHeight * 0.9);
@@ -995,7 +995,7 @@
   }
 
   /**
-   * 拖拽把手：br 只改宽高；tl 改宽高之外还要把窗口往鼠标方向平移，
+   * 拖拽把手: br 只改宽高；tl 改宽高之外还要把窗口往鼠标方向平移, 
    * 否则 flex 居中会让左上角"跑"得比鼠标慢一半。
    */
   function startResize(event: PointerEvent, corner: 'tl' | 'br') {
@@ -1024,7 +1024,7 @@
       const h = Math.min(maxH, Math.max(minH, startH - deltaY));
       editorBox.w = w;
       editorBox.h = h;
-      // 居中容器里宽度每少一半，左边缘就往右挪一半；left 是相对居中位置的位移，于是只需补差值的一半
+      // 居中容器里宽度每少一半, 左边缘就往右挪一半；left 是相对居中位置的位移, 于是只需补差值的一半
       editorBox.dx = startDx + (startW - w) / 2;
       editorBox.dy = startDy + (startH - h) / 2;
     };
@@ -1036,16 +1036,16 @@
     window.addEventListener('pointerup', onUp);
   }
 
-  /* ---------- 文本编辑器：富文本(CKEditor 5) / 源码 ---------- */
+  /* ---------- 文本编辑器: 富文本(CKEditor 5) / 源码 ---------- */
   /** plain = 纯文本(默认), rich = 富文本(只有 md/html 才给这个选项) */
   const editorMode = ref<'plain' | 'rich'>('plain');
   const richValue = ref('');
   /** 由代码回填 richValue 时不要反过来改写 textContent */
   let syncingRich = false;
-  /** 原文件是否以换行结尾，保存时保持一致，避免"没改也变成脏" */
+  /** 原文件是否以换行结尾, 保存时保持一致, 避免"没改也变成脏" */
   const hadTrailingNewline = ref(false);
 
-  /** CKEditor 5 配置：开源插件集(GPL)，工具栏对标官方的 feature-rich demo(去掉需要付费/上传适配器的功能) */
+  /** CKEditor 5 配置: 开源插件集(GPL), 工具栏对标官方的 feature-rich demo(去掉需要付费/上传适配器的功能) */
   const ckConfig = {
     licenseKey: 'GPL',
     plugins: [
@@ -1073,7 +1073,7 @@
       TableToolbar,
     ],
     toolbar: {
-      // 不折叠成 ⋮ 菜单，窄屏时横向滚动，功能一眼可见
+      // 不折叠成 ⋮ 菜单, 窄屏时横向滚动, 功能一眼可见
       shouldNotGroupWhenFull: true,
       items: [
         'undo',
@@ -1118,9 +1118,9 @@
     show: false,
     x: 0,
     y: 0,
-    /** null 表示在树的空白处点的，操作对象是根目录 */
+    /** null 表示在树的空白处点的, 操作对象是根目录 */
     target: null as SftpFileItem | null,
-    /** 该菜单实际作用的目录（target 是目录就是它自己，是文件就是父目录） */
+    /** 该菜单实际作用的目录（target 是目录就是它自己, 是文件就是父目录） */
     dirPath: '/',
   });
 
@@ -1170,12 +1170,12 @@
     return TEXT_EXTENSIONS.includes(extensionOf(item));
   }
 
-  /** 换行统一成 \n，并去掉结尾多余空行，用于"是否改过"的比较 */
+  /** 换行统一成 \n, 并去掉结尾多余空行, 用于"是否改过"的比较 */
   function normalizeText(text: string) {
     return text.replace(/\r\n/g, '\n').replace(/\n+$/, '');
   }
 
-  /** 纯文本 → Quill 认的 HTML：一行一个 <p>，空行用 <br> 占位 */
+  /** 纯文本 → Quill 认的 HTML: 一行一个 <p>, 空行用 <br> 占位 */
   function textToHtml(text: string) {
     const escape = (line: string) =>
       line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -1186,7 +1186,7 @@
       .join('');
   }
 
-  /** Quill 的 HTML → 纯文本：每个块元素算一行，<br> 算换行 */
+  /** Quill 的 HTML → 纯文本: 每个块元素算一行, <br> 算换行 */
   function htmlToText(html: string) {
     const holder = document.createElement('div');
     holder.innerHTML = html;
@@ -1197,7 +1197,7 @@
     return (holder.textContent ?? '').replace(/\n+$/, '');
   }
 
-  /** html 文件保留 HTML 源码，其它文本文件要还原成纯文本 */
+  /** html 文件保留 HTML 源码, 其它文本文件要还原成纯文本 */
   function serializeRich(html: string) {
     const target = opened.value;
     const ext = target ? extensionOf(target) : '';
@@ -1310,7 +1310,7 @@
     ];
   });
 
-  /** 只有两种视图，直接对切；不做"先弹菜单再选"（3 种以上再改回下拉） */
+  /** 只有两种视图, 直接对切；不做"先弹菜单再选"（3 种以上再改回下拉） */
   function toggleView() {
     viewMode.value = viewMode.value === 'grid' ? 'list' : 'grid';
     localStorage.setItem(VIEW_KEY, viewMode.value);
@@ -1326,7 +1326,7 @@
     applySort();
   }
 
-  /** 排序比较：文件夹永远在前，同一组内按当前字段 + 升降序比较 */
+  /** 排序比较: 文件夹永远在前, 同一组内按当前字段 + 升降序比较 */
   function compareEntry(a: SftpFileItem, b: SftpFileItem) {
     if (a.directory !== b.directory) return a.directory ? -1 : 1;
     let result = 0;
@@ -1346,18 +1346,18 @@
         result = a.fileName.localeCompare(b.fileName, undefined, { numeric: true, sensitivity: 'base' });
     }
     if (result === 0) {
-      // 同值时用名字兜底，保证顺序稳定
+      // 同值时用名字兜底, 保证顺序稳定
       result = a.fileName.localeCompare(b.fileName, undefined, { numeric: true, sensitivity: 'base' });
     }
     return sortAsc.value ? result : -result;
   }
 
-  /** 文件夹排前面，同类按当前排序规则排（树和列表表现一致） */
+  /** 文件夹排前面, 同类按当前排序规则排（树和列表表现一致） */
   function sortEntries(list: SftpFileItem[]) {
     return [...list].sort(compareEntry);
   }
 
-  /** 顶层目录里的固定顺序：gallery → media → documents（左树与右侧工作区都遵守，不随排序按钮变化） */
+  /** 顶层目录里的固定顺序: gallery → media → documents（左树与右侧工作区都遵守, 不随排序按钮变化） */
   const PINNED_ROOT_DIRS = ['gallery', 'media', 'documents'];
 
   /** 把指定名字的目录按 PINNED_ROOT_DIRS 的顺序提到前面（其余顺序不动） */
@@ -1371,7 +1371,7 @@
     return [...pinned, ...rest];
   }
 
-  /** 某个目录的条目排序：根目录额外把 gallery / media 钉在最前，子目录不受影响 */
+  /** 某个目录的条目排序: 根目录额外把 gallery / media 钉在最前, 子目录不受影响 */
   function sortForDir(list: SftpFileItem[], dirPath: string) {
     const sorted = sortEntries(list);
     return dirPath === rootPath.value ? pinRootDirs(sorted) : sorted;
@@ -1396,14 +1396,14 @@
     } as TreeOption;
   }
 
-  /** 左树里目录的实心图标配色：gallery 橙、media 紫、documents 蓝，其余文件夹灰（跟顶部菜单那种实心图标一致） */
+  /** 左树里目录的实心图标配色: gallery 橙、media 紫、documents 蓝, 其余文件夹灰（跟顶部菜单那种实心图标一致） */
   const TREE_DIR_COLORS: Record<string, string> = {
     gallery: '#f0a020',
     media: '#722ed1',
     documents: '#2080f0',
   };
 
-  /** 目录图标颜色（左树 / 列表 / 网格 / 回收站共用一套，避免两边不一致） */
+  /** 目录图标颜色（左树 / 列表 / 网格 / 回收站共用一套, 避免两边不一致） */
   function dirColor(name: string) {
     return TREE_DIR_COLORS[(name || '').toLowerCase()] ?? 'var(--n-text-color-3)';
   }
@@ -1415,7 +1415,7 @@
       return h(NIcon, { size: 22 }, { default: () => h(DocumentOutline) });
     }
     const name = (raw?.fileName ?? String(option.label ?? '')).toLowerCase();
-    // 实心 Folder（不是 FolderOutline）：灰色用主题变量，暗色模式下自动跟着变
+    // 实心 Folder（不是 FolderOutline）: 灰色用主题变量, 暗色模式下自动跟着变
     return h(
       NIcon,
       { size: 22, color: TREE_DIR_COLORS[name] ?? 'var(--n-text-color-3)' },
@@ -1425,7 +1425,7 @@
 
   /**
    * 把右键和拖放直接绑到树节点元素上（naive 的 node-props 会合并到节点根元素）。
-   * 比在外层容器上用 event.target.closest 猜节点可靠：这里能直接拿到 option/raw。
+   * 比在外层容器上用 event.target.closest 猜节点可靠: 这里能直接拿到 option/raw。
    */
   function treeNodeProps({ option }: { option: TreeOption }) {
     const raw = (option as TreeOption & { raw?: SftpFileItem }).raw;
@@ -1455,8 +1455,8 @@
         dragging.value = null;
       },
       /**
-       * Ctrl/Cmd 多选自己实现（capture 阶段先截住，naive 的默认单选就不会覆盖集合）。
-       * 用 naive 的 multiple 属性会让它自己改 selected-keys，跟"点目录就进目录"的逻辑打架。
+       * Ctrl/Cmd 多选自己实现（capture 阶段先截住, naive 的默认单选就不会覆盖集合）。
+       * 用 naive 的 multiple 属性会让它自己改 selected-keys, 跟"点目录就进目录"的逻辑打架。
        */
       onClickCapture: (event: MouseEvent) => {
         if (Date.now() < suppressClickUntil) {
@@ -1477,7 +1477,7 @@
         activePanel.value = 'tree';
         const key = raw.remotePath;
 
-        // Shift：从锚点到当前节点整段选中（按树当前可见顺序）
+        // Shift: 从锚点到当前节点整段选中（按树当前可见顺序）
         if (shift && lastTreeAnchor.value) {
           const flat = flattenVisibleKeys();
           const from = flat.indexOf(lastTreeAnchor.value);
@@ -1561,7 +1561,7 @@
 
   /** 树的 shift 连选锚点 */
   const lastTreeAnchor = ref('');
-  /** 树当前可见节点（按展开状态拍平），shift 连选按这个顺序取区间 */
+  /** 树当前可见节点（按展开状态拍平）, shift 连选按这个顺序取区间 */
   function flattenVisibleKeys(): string[] {
     const out: string[] = [];
     const walk = (nodes: TreeOption[]) => {
@@ -1579,7 +1579,7 @@
   function handleSelectedKeys(keys: string[]) {
     selectedKeys.value = keys;
     activePanel.value = 'tree';
-    // Ctrl/Shift 多选或选了多个：只更新选中集合，不跳目录（否则每点一个就跳走）
+    // Ctrl/Shift 多选或选了多个: 只更新选中集合, 不跳目录（否则每点一个就跳走）
     const modifierOnly = treeSelectModifier;
     treeSelectModifier = false;
     if (modifierOnly || keys.length !== 1) return;
@@ -1589,10 +1589,10 @@
     if (item) {
       if (item.directory) {
         openEntry(item);
-        // 选中目录时顺手展开，树里就能看到它的子项（双击/单击行为一致）
+        // 选中目录时顺手展开, 树里就能看到它的子项（双击/单击行为一致）
         void expandNode(item.remotePath);
       } else {
-        // 文件只做选中；双击=重命名(见 treeNodeProps)，打开走内容区/右键
+        // 文件只做选中；双击=重命名(见 treeNodeProps), 打开走内容区/右键
         activePath.value = item.remotePath;
       }
     } else if (key === rootPath.value) {
@@ -1631,7 +1631,7 @@
     return walk(treeData.value);
   }
 
-  /** 重新列根目录的子项，替换整棵树 */
+  /** 重新列根目录的子项, 替换整棵树 */
   async function reloadTree() {
     if (!rootReady.value) return;
     treeLoading.value = true;
@@ -1642,7 +1642,7 @@
     }
   }
 
-  /** 重新列某个目录的子项；节点不存在或还没展开过就整棵树重列，保证新建/删除一定可见 */
+  /** 重新列某个目录的子项；节点不存在或还没展开过就整棵树重列, 保证新建/删除一定可见 */
   async function refreshTreeNode(dirPath: string) {
     if (dirPath === rootPath.value || !rootReady.value) {
       await reloadTree();
@@ -1656,7 +1656,7 @@
     node.children = await fetchChildren(dirPath);
   }
 
-  /** 展开某个节点（没有子项就现拉一次），配合"点目录同时进目录"使用 */
+  /** 展开某个节点（没有子项就现拉一次）, 配合"点目录同时进目录"使用 */
   async function expandNode(dirPath: string) {
     if (!expandedKeys.value.includes(dirPath)) {
       expandedKeys.value = [...expandedKeys.value, dirPath];
@@ -1675,7 +1675,7 @@
    *  右侧列表 / 预览
    * ============================================================ */
 
-  /** 列目录并渲染右侧列表；返回这一页结果（调用方可复用给左侧树，避免再列一遍），被后来的请求顶掉时返回 null */
+  /** 列目录并渲染右侧列表；返回这一页结果（调用方可复用给左侧树, 避免再列一遍）, 被后来的请求顶掉时返回 null */
   async function loadDirectory(path: string, preloaded?: SftpPage): Promise<SftpPage | null> {
     const nextPath = path || rootPath.value;
     // 任何目录导航(点树、面包屑、上一级、双击目录)都意味着离开回收站视图
@@ -1683,7 +1683,7 @@
       trashMode.value = false;
       trashSelected.value = [];
     }
-    // 换目录时先把上一目录的内容清掉、标记成"未加载"，避免短暂显示旧数据/空态
+    // 换目录时先把上一目录的内容清掉、标记成"未加载", 避免短暂显示旧数据/空态
     if (nextPath !== currentPath.value) {
       items.value = [];
       thumbUrls.value = {};
@@ -1695,7 +1695,7 @@
     listLoading.value = true;
     const reqId = ++listReqId;
     try {
-      // preloaded：调用方已经列过这个目录（进页面时树的根子项和右侧列表是同一目录），不再重复请求
+      // preloaded: 调用方已经列过这个目录（进页面时树的根子项和右侧列表是同一目录）, 不再重复请求
       const page = preloaded ?? await netFiles.listFiles({
         mount: mountName.value || undefined,
         path: currentPath.value,
@@ -1707,7 +1707,7 @@
       void hydrateThumbs(items.value);
       hasMore.value = !!page.hasMore;
       if (page.hasMore) {
-        message.warning(`该目录文件较多，先列出前 ${items.value.length} 项，可点「加载更多」`);
+        message.warning(`该目录文件较多, 先列出前 ${items.value.length} 项, 可点「加载更多」`);
       }
       return page;
     } catch (error) {
@@ -1814,7 +1814,7 @@
     return NON_EDITABLE_LABELS[extensionOf(item)] || '该二进制/未知类型文件';
   }
 
-  /** 「该文件不支持在线编辑」那个提示框：记下来，Enter 要等同点「知道了」 */
+  /** 「该文件不支持在线编辑」那个提示框: 记下来, Enter 要等同点「知道了」 */
   let notEditableDialog: DialogReactive | null = null;
 
   /** 关掉提示框并退回目录列表（Enter / 知道了 / 右上角 ✕ 都是这条路） */
@@ -1828,7 +1828,7 @@
   function notifyNotEditable(item: SftpFileItem) {
     notEditableDialog = dialog.warning({
       title: '该文件不支持在线编辑',
-      content: `「${item.fileName}」是${nonEditableLabel(item)}，无法在编辑器中打开。可以下载后用本地应用编辑。`,
+      content: `「${item.fileName}」是${nonEditableLabel(item)}, 无法在编辑器中打开。可以下载后用本地应用编辑。`,
       positiveText: '下载',
       negativeText: '知道了',
       // 知道了 / 右上角关闭 / 点下载: 都回到文件列表, 不把右侧留在「不支持预览」的提示页
@@ -1893,7 +1893,7 @@
       } else {
         richValue.value = '';
       }
-      // 文本文件统一在大窗口里编辑（默认占页面 95%，可拖拽角落改变大小）
+      // 文本文件统一在大窗口里编辑（默认占页面 95%, 可拖拽角落改变大小）
       resetEditorBox();
       editorVisible.value = true;
     } catch (error) {
@@ -1929,7 +1929,7 @@
     if (dirty.value) {
       dialog.warning({
         title: '有未保存的修改',
-        content: '关闭会丢掉当前编辑内容，确定吗？',
+        content: '关闭会丢掉当前编辑内容, 确定吗？',
         positiveText: '关闭',
         negativeText: '继续编辑',
         onPositiveClick: () => doCloseOpened(),
@@ -1958,7 +1958,7 @@
     if (!target || !dirty.value || previewTruncated.value) return;
     saving.value = true;
     try {
-      // 富文本编辑纯文本时会把结尾换行带出来，按原文件的口径还回去
+      // 富文本编辑纯文本时会把结尾换行带出来, 按原文件的口径还回去
       const body = normalizeText(textContent.value);
       const content = hadTrailingNewline.value ? `${body}\n` : body;
       await netFiles.saveText({
@@ -2007,7 +2007,7 @@
    * ============================================================ */
 
   function handleRowClick(item: SftpFileItem, event?: MouseEvent) {
-    // 刚做完指针拖拽：这次 click 是拖拽的尾巴，不能说成是“选中/进入目录”
+    // 刚做完指针拖拽: 这次 click 是拖拽的尾巴, 不能说成是“选中/进入目录”
     if (Date.now() < suppressClickUntil) {
       event?.preventDefault();
       event?.stopPropagation();
@@ -2018,13 +2018,13 @@
     const ctrl = !!(event?.ctrlKey || event?.metaKey);
     const shift = !!event?.shiftKey;
 
-    // Ctrl/Cmd+点击：加选/减选（不需要先勾"多选"）
+    // Ctrl/Cmd+点击: 加选/减选（不需要先勾"多选"）
     if (ctrl) {
       toggleSelect(item, !selectedPaths.value.includes(item.remotePath));
       return;
     }
 
-    // Shift+点击：从锚点到当前项整段选中
+    // Shift+点击: 从锚点到当前项整段选中
     if (shift && lastAnchorPath.value) {
       const from = items.value.findIndex((i) => i.remotePath === lastAnchorPath.value);
       const to = items.value.findIndex((i) => i.remotePath === item.remotePath);
@@ -2036,7 +2036,7 @@
     }
 
     lastAnchorPath.value = item.remotePath;
-    // 勾了"多选"时保持原来的复选框语义：再点一下取消
+    // 勾了"多选"时保持原来的复选框语义: 再点一下取消
     if (multiMode.value) {
       toggleSelect(item, !selectedPaths.value.includes(item.remotePath));
       return;
@@ -2055,7 +2055,7 @@
     if (dirty.value) {
       dialog.warning({
         title: '有未保存的修改',
-        content: '关闭会丢掉当前编辑内容，确定吗？',
+        content: '关闭会丢掉当前编辑内容, 确定吗？',
         positiveText: '关闭',
         negativeText: '继续编辑',
         onPositiveClick: () => {
@@ -2092,12 +2092,12 @@
     contextMenu.show = true;
   }
 
-  /** 在树区域空白处右键：操作对象是根目录 */
+  /** 在树区域空白处右键: 操作对象是根目录 */
   function openRootContextMenu(event: MouseEvent) {
     showContextMenu(event, null, rootPath.value);
   }
 
-  /** 在内容行右键：菜单作用对象是这一行（已多选则整组生效） */
+  /** 在内容行右键: 菜单作用对象是这一行（已多选则整组生效） */
   function openEntryContextMenu(event: MouseEvent, item: SftpFileItem) {
     activePanel.value = 'list';
     if (!selectedPaths.value.includes(item.remotePath)) {
@@ -2185,7 +2185,7 @@
     }
   }
 
-  /** 当前生效的选中集合：看最近操作的是树还是列表 */
+  /** 当前生效的选中集合: 看最近操作的是树还是列表 */
   function selectionPaths(): string[] {
     if (activePanel.value === 'tree') {
       return selectedKeys.value.filter((key) => key !== rootPath.value);
@@ -2193,7 +2193,7 @@
     return [...selectedPaths.value];
   }
 
-  /** 右键某个条目时，如果它已在选中集合里就批量作用于整组，否则只作用于它自己 */
+  /** 右键某个条目时, 如果它已在选中集合里就批量作用于整组, 否则只作用于它自己 */
   function targetPaths(target: SftpFileItem) {
     const sel = selectionPaths();
     if (sel.length > 1 && sel.includes(target.remotePath)) return sel;
@@ -2216,7 +2216,7 @@
       const done = result.copied ?? result.moved ?? 0;
       const verb = mode === 'copy' ? '粘贴' : '移动';
       if (result.failed?.length) {
-        message.warning(`${done} 项成功，${result.failed.length} 项失败：${result.failed[0].message}`);
+        message.warning(`${done} 项成功, ${result.failed.length} 项失败: ${result.failed[0].message}`);
       } else if (done) {
         message.success(`已${verb} ${done} 项`);
       }
@@ -2248,7 +2248,7 @@
   }
 
   /* ============================================================
-   *  左右分栏：拖动中间的分隔条调整树的宽度（宽度记在 localStorage）
+   *  左右分栏: 拖动中间的分隔条调整树的宽度（宽度记在 localStorage）
    * ============================================================ */
 
   const LAYOUT_WIDTH_KEY = 'ace-files-left-width';
@@ -2266,14 +2266,14 @@
   function clampLeftWidth(width: number) {
     const total = layoutEl.value?.clientWidth ?? window.innerWidth;
     const min = 160;
-    // 右边至少留 360，避免列表被挤到没地方
+    // 右边至少留 360, 避免列表被挤到没地方
     const max = Math.max(min + 80, total - 360);
     return Math.min(Math.max(width, min), max);
   }
 
   /**
-   * pointerdown 是主路径，同时挂 mouse 事件兜底（个别环境/自动化只派发 mouse）。
-   * pointerdown 之后浏览器还会补一个 mousedown，用 shouldIgnoreGesture 去重。
+   * pointerdown 是主路径, 同时挂 mouse 事件兜底（个别环境/自动化只派发 mouse）。
+   * pointerdown 之后浏览器还会补一个 mousedown, 用 shouldIgnoreGesture 去重。
    */
   let lastGesture: { kind: 'pointer' | 'mouse'; at: number } = { kind: 'mouse', at: 0 };
 
@@ -2329,9 +2329,9 @@
   window.addEventListener('resize', onWindowResize);
 
   /* ============================================================
-   *  指针拖拽（树 / 列表都用）：cursor 跟随 + 落到文件夹上 = 移动
-   *  原生 HTML5 DnD 在 naive 树节点上被组件内部的 preventDefault 拦掉，
-   *  所以这里用 pointerdown/move/up 自己做一套，鼠标和触控板都能用。
+   *  指针拖拽（树 / 列表都用）: cursor 跟随 + 落到文件夹上 = 移动
+   *  原生 HTML5 DnD 在 naive 树节点上被组件内部的 preventDefault 拦掉, 
+   *  所以这里用 pointerdown/move/up 自己做一套, 鼠标和触控板都能用。
    * ============================================================ */
 
   const pointerDrag = ref<{ paths: string[]; x: number; y: number } | null>(null);
@@ -2343,7 +2343,7 @@
     dropHoverEl = null;
   }
 
-  /** 从坐标找到可放置的目录：树节点 / 内容行 / 树空白(根) / 列表空白(当前目录) */
+  /** 从坐标找到可放置的目录: 树节点 / 内容行 / 树空白(根) / 列表空白(当前目录) */
   function dropTargetAt(x: number, y: number): string | null {
     const el = document.elementFromPoint(x, y) as HTMLElement | null;
     if (!el) return null;
@@ -2405,7 +2405,7 @@
       (upEvent) => {
         clearDropHover();
         if (!started) return;
-        // 拖拽结束后紧跟的那次 click 要吃掉，否则会触发“进入目录 / 选中”
+        // 拖拽结束后紧跟的那次 click 要吃掉, 否则会触发“进入目录 / 选中”
         suppressClickUntil = Date.now() + 400;
         const drag = pointerDrag.value;
         pointerDrag.value = null;
@@ -2422,7 +2422,7 @@
   }
 
   /* ============================================================
-   *  拖拽：把内容行拖到树上的目录 = 剪切 + 粘贴
+   *  拖拽: 把内容行拖到树上的目录 = 剪切 + 粘贴
    * ============================================================ */
 
   function handleDragStart(event: DragEvent, item: SftpFileItem) {
@@ -2437,8 +2437,8 @@
   /** 拖到树的空白处 = 移动到根目录 */
   /**
    * 左树区域的拖放（兜底层）。原生 HTML5 DnD 在 naive 树节点里会被组件内部的
-   * preventDefault 拦掉，所以这里不依赖节点的 drop 事件，而是按落点坐标反查目录
-   * （dropTargetAt），保证"松手在哪个目录上就传到哪个目录"一定生效。
+   * preventDefault 拦掉, 所以这里不依赖节点的 drop 事件, 而是按落点坐标反查目录
+   * （dropTargetAt）, 保证"松手在哪个目录上就传到哪个目录"一定生效。
    */
   function handleTreeAreaDragOver(event: DragEvent) {
     if (!hasFiles(event)) return;
@@ -2543,7 +2543,7 @@
     const report = async (result: { moved?: number; failed?: { message: string }[] }) => {
       const done = result.moved ?? 0;
       if (result.failed?.length) {
-        message.warning(`${done} 项成功，${result.failed.length} 项失败：${result.failed[0].message}`);
+        message.warning(`${done} 项成功, ${result.failed.length} 项失败: ${result.failed[0].message}`);
       } else if (done) {
         message.success(`已移动 ${done} 项到 ${dir}`);
       }
@@ -2589,15 +2589,15 @@
   function confirmDelete(paths: string[], permanent = false) {
     const deletable = paths.filter((path) => !isProtectedDir(path));
     if (deletable.length !== paths.length) {
-      message.warning(`${PROTECTED_DIR_NAMES.join(' / ')} 是系统默认目录，不能删除`);
+      message.warning(`${PROTECTED_DIR_NAMES.join(' / ')} 是系统默认目录, 不能删除`);
     }
     if (!deletable.length) return;
     const label = deletable.length === 1 ? deletable[0].split('/').pop() : `${deletable.length} 项`;
     dialog[permanent ? 'error' : 'warning']({
       title: permanent ? '彻底删除' : '移入回收站',
       content: permanent
-        ? `「${label}」将被直接删除，不会进回收站，无法撤销。确定吗？`
-        : `「${label}」将移入回收站，可在回收站里还原。`,
+        ? `「${label}」将被直接删除, 不会进回收站, 无法撤销。确定吗？`
+        : `「${label}」将移入回收站, 可在回收站里还原。`,
       positiveText: permanent ? '彻底删除' : '移入回收站',
       negativeText: '取消',
       onPositiveClick: async () => {
@@ -2608,13 +2608,13 @@
             permanent,
           });
           if (result.failed?.length) {
-            message.error(`${result.failed.length} 项删除失败：${result.failed[0].message}`);
+            message.error(`${result.failed.length} 项删除失败: ${result.failed[0].message}`);
           } else {
             message.success(permanent ? `已彻底删除 ${result.deleted} 项` : `已移入回收站 ${result.deleted} 项`);
           }
           if (opened.value && deletable.includes(opened.value.remotePath)) doCloseOpened();
           selectedPaths.value = selectedPaths.value.filter((path) => !deletable.includes(path));
-          // 删除项所在目录与当前目录常常是同一个，别连刷两遍
+          // 删除项所在目录与当前目录常常是同一个, 别连刷两遍
           const dir = parentOf(deletable[0]);
           await refreshAfterChange(dir);
           if (dir !== currentPath.value) await refreshAfterChange(currentPath.value);
@@ -2648,7 +2648,7 @@
       message.warning('请先勾选要下载的条目');
       return;
     }
-    // 单个文件走 /download(带 Range)，其余(目录/多选)走 /downloadZip
+    // 单个文件走 /download(带 Range), 其余(目录/多选)走 /downloadZip
     if (paths.length === 1) {
       const item = items.value.find((i) => i.remotePath === paths[0]);
       if (item && !item.directory) {
@@ -2685,7 +2685,7 @@
 
   /**
    * 变更（新建/删除/上传/改名）后刷新左侧树与右侧列表。
-   * 关键点：树节点要刷的目录如果就是右侧刚列过的当前目录，直接复用那一份结果，
+   * 关键点: 树节点要刷的目录如果就是右侧刚列过的当前目录, 直接复用那一份结果, 
    * 否则同一个目录会被连列两次甚至更多（删除一次曾经打 4 次 /rest/net/files/list）。
    */
   async function refreshAfterChange(dir: string) {
@@ -2695,12 +2695,12 @@
         applyTreeChildren(dir, page.items ?? []);
         return;
       }
-      // 列表被后来的请求顶掉（用户已经切目录），树还是得自己刷一次
+      // 列表被后来的请求顶掉（用户已经切目录）, 树还是得自己刷一次
       await refreshTreeNode(dir);
       return;
     }
     await refreshTreeNode(dir);
-    // 改名的场景：原路径的父目录也要刷新
+    // 改名的场景: 原路径的父目录也要刷新
     if (parentOf(dir) === currentPath.value) {
       await loadDirectory(currentPath.value);
     }
@@ -2716,9 +2716,9 @@
     if (node) node.children = sortForDir(list, dirPath).map(toTreeNode);
   }
 
-  /** 刷新按钮：左边树 + 右边当前目录一起刷（之前只有左边刷） */
+  /** 刷新按钮: 左边树 + 右边当前目录一起刷（之前只有左边刷） */
   async function refreshAll() {
-    // 回收站视图：只重读回收站，不碰目录树
+    // 回收站视图: 只重读回收站, 不碰目录树
     if (trashMode.value) {
       await loadTrash();
       return;
@@ -2728,7 +2728,7 @@
   }
 
   /* ============================================================
-   *  表单：新建文件夹 / 新建文件 / 重命名
+   *  表单: 新建文件夹 / 新建文件 / 重命名
    * ============================================================ */
 
   let formDir = '/';
@@ -2761,7 +2761,7 @@
       });
       const actual = res?.path;
       if (actual && actual !== to) {
-        message.info(`${to.split('/').pop() || to} 已存在，已重命名为 ${actual.split('/').pop() || actual}`);
+        message.info(`${to.split('/').pop() || to} 已存在, 已重命名为 ${actual.split('/').pop() || actual}`);
       }
       return true;
     } catch (error) {
@@ -2804,12 +2804,12 @@
         const path = joinPath(formDir, name);
         const created = await netFiles.makeDirectory({ mount: mountName.value || undefined, path });
         const actual = created?.path?.split('/').pop();
-        if (actual && actual !== name) message.info(`${name} 已存在，已创建为 ${actual}`);
+        if (actual && actual !== name) message.info(`${name} 已存在, 已创建为 ${actual}`);
         else message.success('已创建文件夹');
       } else if (formMode.value === 'file') {
         const path = joinPath(formDir, name);
         const created = await netFiles.createFile({ mount: mountName.value || undefined, path, content: '' });
-        if (created?.fileName && created.fileName !== name) message.info(`${name} 已存在，已创建为 ${created.fileName}`);
+        if (created?.fileName && created.fileName !== name) message.info(`${name} 已存在, 已创建为 ${created.fileName}`);
         else message.success('已创建文件');
       } else {
         const target = renameTarget.value;
@@ -2831,7 +2831,7 @@
         ? parentOf(renameTarget.value.remotePath)
         : formDir;
       await refreshAfterChange(dir);
-      // 上面若已因"父目录是当前目录"刷过右侧，这里就不再重复
+      // 上面若已因"父目录是当前目录"刷过右侧, 这里就不再重复
       if (dir !== currentPath.value && parentOf(dir) !== currentPath.value) await loadDirectory(currentPath.value);
     } catch (error) {
       message.error((error as Error).message || '操作失败');
@@ -2841,15 +2841,15 @@
   }
 
   /* ============================================================
-   *  上传：系统文件选择框 / 系统拖入 + 多文件 + 大文件切片（走 /uploadChunk + /finishUpload）
+   *  上传: 系统文件选择框 / 系统拖入 + 多文件 + 大文件切片（走 /uploadChunk + /finishUpload）
    * ============================================================ */
 
-  /** 一片多大：4MB 在 SFTP/HTTP 上都比较稳，太大容易在弱网里整片重传 */
+  /** 一片多大: 4MB 在 SFTP/HTTP 上都比较稳, 太大容易在弱网里整片重传 */
   const CHUNK_SIZE = 4 * 1024 * 1024;
-  /** 小于这个尺寸直接一次传，省掉切片的 3 次往返 */
+  /** 小于这个尺寸直接一次传, 省掉切片的 3 次往返 */
   const SINGLE_UPLOAD_LIMIT = 8 * 1024 * 1024;
 
-  /** 「上传」按钮：不弹自定义弹窗，直接调系统文件选择框（支持多选），选完立刻开始传 */
+  /** 「上传」按钮: 不弹自定义弹窗, 直接调系统文件选择框（支持多选）, 选完立刻开始传 */
   function pickFilesToUpload() {
     if (!rootReady.value || !currentPath.value) return;
     const dir = currentPath.value;
@@ -2870,7 +2870,7 @@
 
   /**
    * 批量上传到指定目录（系统选择框和"拖进来"共用）。
-   * 并发由 MAX_CONCURRENT_UPLOADS 控制，进度用一个常驻 loading 提示汇总，不占屏幕中间。
+   * 并发由 MAX_CONCURRENT_UPLOADS 控制, 进度用一个常驻 loading 提示汇总, 不占屏幕中间。
    */
   async function uploadFilesTo(dir: string, files: File[]) {
     if (!rootReady.value || !dir) return;
@@ -2896,7 +2896,7 @@
       }
     }
     tip.destroy();
-    if (done) message.success(`已上传 ${done} 个文件到 ${dir}${failed ? `，${failed} 个失败` : ''}`);
+    if (done) message.success(`已上传 ${done} 个文件到 ${dir}${failed ? `, ${failed} 个失败` : ''}`);
     else if (failed) message.error('上传失败');
     await refreshAfterChange(dir);
     if (currentPath.value !== dir) await refreshAfterChange(currentPath.value);
@@ -2961,7 +2961,7 @@
    */
   /** 同名时后端会自动改名成 name_1.ext, 提示一句实际保存名, 免得用户以为文件丢了 */
   function notifyRenamed(original: string, saved?: string) {
-    if (saved && saved !== original) message.info(`${original} 已存在，已保存为 ${saved}`);
+    if (saved && saved !== original) message.info(`${original} 已存在, 已保存为 ${saved}`);
   }
 
   async function uploadOne(
@@ -3015,7 +3015,7 @@
     } catch (error) {
       // 网络/超时之类: 保留已落盘的分片, 重新上传同一个文件会从断点继续(别删!)
       if (raw.size > SINGLE_UPLOAD_LIMIT) {
-        message.warning(`${raw.name} 上传中断，已保留进度，重新上传同一文件可继续`);
+        message.warning(`${raw.name} 上传中断, 已保留进度, 重新上传同一文件可继续`);
       }
       throw error;
     }
@@ -3093,7 +3093,7 @@
 
   const TRASH_PAGE_SIZE = 200;
 
-  /** 回收站当成工作区里的一个虚拟目录：true 时主区显示回收站列表，路径仍是原来的 currentPath */
+  /** 回收站当成工作区里的一个虚拟目录: true 时主区显示回收站列表, 路径仍是原来的 currentPath */
   const trashMode = ref(false);
   const trashLoading = ref(false);
   const trashLoadingMore = ref(false);
@@ -3199,7 +3199,7 @@
     // 回收站里输入的搜索词只对回收站有意义, 回目录时清掉, 免得目录搜索框莫名带着关键字
     clearSearch();
     void loadDirectory(currentPath.value);
-    // 从「用户 / 回收站」切回目录路径：面包屑内容变长，重新量一次折叠段数
+    // 从「用户 / 回收站」切回目录路径: 面包屑内容变长, 重新量一次折叠段数
     void measurePath();
   }
 
@@ -3218,7 +3218,7 @@
     if (!ids.length || trashLoading.value) return;
     dialog.warning({
       title: '全部还原',
-      content: `回收站里的 ${ids.length} 项会全部还原到各自原来的位置，原位置已有同名文件的那几项会被跳过。确定吗？`,
+      content: `回收站里的 ${ids.length} 项会全部还原到各自原来的位置, 原位置已有同名文件的那几项会被跳过。确定吗？`,
       positiveText: '全部还原',
       negativeText: '取消',
       onPositiveClick: () => restoreIds(ids),
@@ -3231,7 +3231,7 @@
     if (!ids.length || trashLoading.value) return;
     dialog.error({
       title: '彻底删除',
-      content: `选中的 ${ids.length} 项会被直接删除，不会留在回收站，无法恢复。确定吗？`,
+      content: `选中的 ${ids.length} 项会被直接删除, 不会留在回收站, 无法恢复。确定吗？`,
       positiveText: '彻底删除',
       negativeText: '取消',
       onPositiveClick: async () => {
@@ -3239,7 +3239,7 @@
         try {
           const result = await netFiles.deleteTrashItems({ mount: mountName.value || undefined, ids });
           if (result.failed?.length) {
-            message.warning(`${result.deleted} 项已删除，${result.failed.length} 项失败`);
+            message.warning(`${result.deleted} 项已删除, ${result.failed.length} 项失败`);
           } else {
             message.success(`已彻底删除 ${result.deleted} 项`);
           }
@@ -3259,7 +3259,7 @@
     try {
       const result = await netFiles.restoreTrash({ mount: mountName.value || undefined, ids });
       if (result.failed?.length) {
-        message.warning(`${result.restored} 项还原成功，${result.failed.length} 项失败`);
+        message.warning(`${result.restored} 项还原成功, ${result.failed.length} 项失败`);
       } else {
         message.success(`已还原 ${result.restored} 项`);
       }
@@ -3269,7 +3269,7 @@
         // 还在回收站里: 只静默刷一遍左树(还原可能让原目录多了条目), 不能切回目录视图
         await reloadTree();
       } else {
-        // refreshAfterChange 已经连带刷了左侧树，不用再 reloadTree（否则又多一条 list）
+        // refreshAfterChange 已经连带刷了左侧树, 不用再 reloadTree（否则又多一条 list）
         await refreshAfterChange(currentPath.value);
       }
     } catch (error) {
@@ -3282,7 +3282,7 @@
   function emptyAll() {
     dialog.error({
       title: '清空回收站',
-      content: '回收站里的内容会被彻底删除，无法恢复。确定吗？',
+      content: '回收站里的内容会被彻底删除, 无法恢复。确定吗？',
       positiveText: '清空',
       negativeText: '取消',
       onPositiveClick: async () => {
@@ -3361,8 +3361,8 @@
    * ============================================================ */
 
   /**
-   * 左树方向键移动光标（循环）：在最顶的文件上再按 ↑ 会落到底部最后一项，到底再按 ↓ 回到顶部。
-   * ← 折叠目录 / 退回父级，→ 展开目录 / 进第一个子项，Enter 打开。
+   * 左树方向键移动光标（循环）: 在最顶的文件上再按 ↑ 会落到底部最后一项, 到底再按 ↓ 回到顶部。
+   * ← 折叠目录 / 退回父级, → 展开目录 / 进第一个子项, Enter 打开。
    */
   function moveTreeCursor(key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight') {
     const keys = flattenVisibleKeys();
@@ -3372,12 +3372,12 @@
     const last = keys.length - 1;
 
     if (key === 'ArrowUp') {
-      // 循环：在第一位再按上 → 最后一位
+      // 循环: 在第一位再按上 → 最后一位
       selectTreeKey(keys[current <= 0 ? last : current - 1]);
       return;
     }
     if (key === 'ArrowDown') {
-      // 循环：在最后一位再按下 → 第一位
+      // 循环: 在最后一位再按下 → 第一位
       selectTreeKey(keys[current < 0 || current >= last ? 0 : current + 1]);
       return;
     }
@@ -3389,7 +3389,7 @@
     if (key === 'ArrowRight') {
       if (!isDir) return;
       if (!expandedKeys.value.includes(currentKey)) {
-        // 收起状态：先展开，光标不动（和资源管理器一致）
+        // 收起状态: 先展开, 光标不动（和资源管理器一致）
         void expandNode(currentKey);
         return;
       }
@@ -3398,7 +3398,7 @@
       return;
     }
 
-    // ArrowLeft：已展开的目录先收起，否则回到父级
+    // ArrowLeft: 已展开的目录先收起, 否则回到父级
     if (isDir && expandedKeys.value.includes(currentKey)) {
       expandedKeys.value = expandedKeys.value.filter((k) => k !== currentKey);
       return;
@@ -3407,7 +3407,7 @@
     if (parent && parent !== currentKey && keys.includes(parent)) selectTreeKey(parent);
   }
 
-  /** 选中树节点并把右工作区带过去（不自动展开子项，避免方向键一路展开） */
+  /** 选中树节点并把右工作区带过去（不自动展开子项, 避免方向键一路展开） */
   function selectTreeKey(key: string) {
     selectedKeys.value = [key];
     activePanel.value = 'tree';
@@ -3427,13 +3427,13 @@
 
   function isTypingTarget(event: KeyboardEvent) {
     const el = event.target as HTMLElement | null;
-    // window/document 上没有 tagName（合成事件 target 可能是 window），这里要挡一下
+    // window/document 上没有 tagName（合成事件 target 可能是 window）, 这里要挡一下
     if (!el || typeof el.tagName !== 'string') return false;
     const tag = el.tagName.toLowerCase();
     return tag === 'input' || tag === 'textarea' || el.isContentEditable;
   }
 
-  /** 网格视图一行的列数(按第一个元素所在的 offsetTop 数同排元素)，列表视图恒为 1 */
+  /** 网格视图一行的列数(按第一个元素所在的 offsetTop 数同排元素), 列表视图恒为 1 */
   function currentGridColumns() {
     if (viewMode.value !== 'grid') return 1;
     const grid = document.querySelector('.files-grid');
@@ -3449,7 +3449,7 @@
   }
 
   /**
-   * 方向键移动"当前选中项"(光标)：上下按行跳(网格)或按项跳(列表)，左右按项跳。
+   * 方向键移动"当前选中项"(光标): 上下按行跳(网格)或按项跳(列表), 左右按项跳。
    * 移动的同时把选中集合同步成单选项——和资源管理器/其它文件管理器的手感一致。
    */
   function moveActiveCursor(key: 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight') {
@@ -3458,7 +3458,7 @@
     const current = list.findIndex((i) => i.remotePath === activePath.value);
     let next = current;
     if (current < 0) {
-      // 还没有光标：向下/向右落第一项，向上/向左落最后一项
+      // 还没有光标: 向下/向右落第一项, 向上/向左落最后一项
       next = key === 'ArrowUp' || key === 'ArrowLeft' ? list.length - 1 : 0;
     } else if (key === 'ArrowLeft') {
       next = current - 1;
@@ -3482,7 +3482,7 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
-    // Esc 退出编辑：有未保存修改就先弹确认（对话框打开时不再二次触发，交给对话框自己处理 Esc）
+    // Esc 退出编辑: 有未保存修改就先弹确认（对话框打开时不再二次触发, 交给对话框自己处理 Esc）
     if (event.key === 'Escape' && editorVisible.value) {
       event.preventDefault();
       if (!document.querySelector('.n-dialog')) closeEditor();
@@ -3506,11 +3506,11 @@
     const arrowKey =
       event.key === 'ArrowUp' || event.key === 'ArrowDown' || event.key === 'ArrowLeft' || event.key === 'ArrowRight';
     if (!opened.value && !editorVisible.value && !document.querySelector('.n-modal, .n-dialog')) {
-      // 左树：↑↓ 循环移动(到底回顶/到顶回底)，←→ 折叠展开，Enter 打开
+      // 左树: ↑↓ 循环移动(到底回顶/到顶回底), ←→ 折叠展开, Enter 打开
       if (activePanel.value === 'tree' && (arrowKey || event.key === 'Enter')) {
         if (arrowKey) {
           event.preventDefault();
-          // 拦下冒泡，避免 naive 树自己的键盘处理再动一次光标
+          // 拦下冒泡, 避免 naive 树自己的键盘处理再动一次光标
           event.stopPropagation();
           moveTreeCursor(event.key as 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight');
           return;
@@ -3525,7 +3525,7 @@
           }
         }
       }
-      // 右工作区：↑↓ 按行/按项移动，←→ 按项移动，Enter 打开
+      // 右工作区: ↑↓ 按行/按项移动, ←→ 按项移动, Enter 打开
       if (activePanel.value === 'list' && (arrowKey || event.key === 'Enter')) {
         if (arrowKey) {
           event.preventDefault();
@@ -3638,7 +3638,7 @@
    * ============================================================ */
 
   async function loadRoot() {
-    // 一进页面就进入"加载中"：否则在拿到 root 之前右侧会先闪一下 empty 图标
+    // 一进页面就进入"加载中": 否则在拿到 root 之前右侧会先闪一下 empty 图标
     treeLoading.value = true;
     listLoading.value = true;
     listLoaded.value = false;
@@ -3650,7 +3650,7 @@
       currentPath.value = root.path;
       rootReady.value = true;
       selectedKeys.value = [];
-      // 树的根子项和右侧列表列的是同一个目录：只请求一次，两边共用这份结果
+      // 树的根子项和右侧列表列的是同一个目录: 只请求一次, 两边共用这份结果
       // （原来 reloadTree() + loadDirectory() 会打两次 /rest/net/files/list）
       const page = await netFiles.listFiles({
         mount: root.mount || undefined,
@@ -3696,13 +3696,13 @@
       height: 100%;
     }
 
-    /* 左右分栏：不再是 n-grid 的固定 6/18，宽度由中间那条分隔条决定 */
+    /* 左右分栏: 不再是 n-grid 的固定 6/18, 宽度由中间那条分隔条决定 */
     .files-layout {
       display: flex;
       align-items: stretch;
       width: 100%;
 
-      /* 撑满可视区（卡片头 + 内容 + 页脚都在里面，内容区自己滚动） */
+      /* 撑满可视区（卡片头 + 内容 + 页脚都在里面, 内容区自己滚动） */
       height: calc(100vh - 140px);
       min-height: 420px;
     }
@@ -3719,7 +3719,7 @@
         height: 100%;
       }
 
-      /* naive 的 preset=card 结构是 .n-card-content（单个下划线），内容区自己滚 */
+      /* naive 的 preset=card 结构是 .n-card-content（单个下划线）, 内容区自己滚 */
       :deep(.n-card-content) {
         overflow: auto;
       }
@@ -3728,14 +3728,14 @@
     .files-pane--tree {
       flex: 0 0 auto;
 
-      /* 首次加载：卡片内容区变成纵向 flex，让占位块撑满整列（否则只贴在左上角） */
+      /* 首次加载: 卡片内容区变成纵向 flex, 让占位块撑满整列（否则只贴在左上角） */
       :deep(.n-card-content) {
         display: flex;
         flex-direction: column;
       }
     }
 
-    /* 左树首次加载：只在顶部水平居中，不做上下居中 */
+    /* 左树首次加载: 只在顶部水平居中, 不做上下居中 */
     .files-placeholder--tree {
       display: flex;
       justify-content: center;
@@ -3747,17 +3747,17 @@
     .files-pane--main {
       flex: 1 1 0;
 
-      /* 选中/激活底色铺满整行：n-list-item 自带 20px 左右内边距会留白边，
-         改成把内边距挪到 .entry-row 上，行的背景就能通到卡片两边 */
+      /* 选中/激活底色铺满整行: n-list-item 自带 20px 左右内边距会留白边, 
+         改成把内边距挪到 .entry-row 上, 行的背景就能通到卡片两边 */
       :deep(.n-list-item) {
         padding: 0;
       }
 
-    /* 网格视图：主流文件管理器的卡片式浏览 */
+    /* 网格视图: 主流文件管理器的卡片式浏览 */
     .files-grid {
       display: grid;
 
-      /* 定宽列 + 靠左排：用 minmax(...,1fr) 时格子会被拉宽，几项文件就被推到整个宽度上，
+      /* 定宽列 + 靠左排: 用 minmax(...,1fr) 时格子会被拉宽, 几项文件就被推到整个宽度上, 
          看起来每个图标的留白都很大。定宽 96px（原 120px 收窄 40%）后图标保持紧凑靠左 */
       grid-template-columns: repeat(auto-fill, 96px);
       justify-content: start;
@@ -3772,7 +3772,7 @@
       align-items: center;
       gap: 2px;
 
-      /* 只收格子四周的留白，图标尺寸和字号不动 */
+      /* 只收格子四周的留白, 图标尺寸和字号不动 */
       padding: 7px 5px 5px;
       border-radius: 6px;
       cursor: default;
@@ -3843,13 +3843,13 @@
       min-height: 160px;
     }
 
-    /* 右侧首次加载：整块下移到列表区上方，和提示文字拉开距离，避免 loading 压住文字 */
+    /* 右侧首次加载: 整块下移到列表区上方, 和提示文字拉开距离, 避免 loading 压住文字 */
     .files-placeholder--list {
       padding-top: 88px;
       gap: 16px;
     }
 
-    /* 文件路径：段与段之间只留一个斜杠，贴近真实路径写法 */
+    /* 文件路径: 段与段之间只留一个斜杠, 贴近真实路径写法 */
     .files-path {
       display: inline-flex;
       align-items: center;
@@ -3861,12 +3861,12 @@
       white-space: nowrap;
     }
 
-    /* n-space 的每一项默认不收缩，路径就压不下去 */
+    /* n-space 的每一项默认不收缩, 路径就压不下去 */
     :deep(.n-card-header .n-space-item) {
       min-width: 0;
     }
 
-    /* 只剩最后一段仍放不下时（超长目录名），自己打省略号 */
+    /* 只剩最后一段仍放不下时（超长目录名）, 自己打省略号 */
     .files-path-seg.is-current {
       flex: 0 1 auto;
       min-width: 0;
@@ -3874,7 +3874,7 @@
       text-overflow: ellipsis;
     }
 
-    /* 折叠后中间那个「…」，hover 弹出被折起来的层级 */
+    /* 折叠后中间那个「…」, hover 弹出被折起来的层级 */
     .files-path-more {
       padding: 0 2px;
       border-radius: 3px;
@@ -3891,8 +3891,8 @@
     }
 
     .files-path-seg {
-      /* 非当前段不许被压缩：一压缩 scrollWidth 就和 clientWidth 相等，
-         hooks/usePathCrumbs 会误判「放得下」而不折叠，最后变成硬裁切 */
+      /* 非当前段不许被压缩: 一压缩 scrollWidth 就和 clientWidth 相等, 
+         hooks/usePathCrumbs 会误判「放得下」而不折叠, 最后变成硬裁切 */
       flex: 0 0 auto;
       color: var(--n-text-color-3, #999);
       cursor: pointer;
@@ -3945,7 +3945,7 @@
       }
     }
 
-    /* 树里的文件名不换行：宽度不够就省略号，拖宽了自然还原全名（title 里也有全名） */
+    /* 树里的文件名不换行: 宽度不够就省略号, 拖宽了自然还原全名（title 里也有全名） */
     .tree-wrap {
       flex: 1 1 auto;
       min-height: 0;
@@ -3995,8 +3995,8 @@
       pointer-events: none;
     }
 
-    /* naive 的 list item 是 flex，main 默认按内容撑宽（长文件名会把整行顶出容器）；
-       让它可收缩，行宽才等于列表宽，文件名才有机会出省略号 */
+    /* naive 的 list item 是 flex, main 默认按内容撑宽（长文件名会把整行顶出容器）；
+       让它可收缩, 行宽才等于列表宽, 文件名才有机会出省略号 */
     :deep(.n-list-item__main) {
       min-width: 0;
       flex: 1 1 auto;
@@ -4008,7 +4008,7 @@
       gap: 10px;
       width: 100%;
 
-      /* 内边距在行上（背景才能通到卡片两边），所以必须 border-box，否则内容宽 + padding 会把行撑出容器 */
+      /* 内边距在行上（背景才能通到卡片两边）, 所以必须 border-box, 否则内容宽 + padding 会把行撑出容器 */
       box-sizing: border-box;
       cursor: default;
       user-select: none;
@@ -4017,7 +4017,7 @@
         background-color: var(--n-item-color-active, rgb(128 128 128 / 12%));
       }
 
-      /* 多选中的行：整行铺色，不再画描边（描边会像留了一圈白边） */
+      /* 多选中的行: 整行铺色, 不再画描边（描边会像留了一圈白边） */
       &.is-selected {
         background-color: var(--n-merged-color-hover, rgb(64 128 255 / 12%));
       }
@@ -4026,7 +4026,7 @@
         opacity: 0.5;
       }
 
-      /* 文件名占满剩余宽度：太长省略号，不换行；完整名字在 title 里悬停可见 */
+      /* 文件名占满剩余宽度: 太长省略号, 不换行；完整名字在 title 里悬停可见 */
       .entry-name {
         min-width: 0;
         flex: 1 1 auto;
@@ -4082,20 +4082,20 @@
     user-select: none;
   }
 
-  /* 编辑大窗口：占页面 95%，CKEditor 撑满剩余高度（modal 内容被 teleport 到 body，只能写全局） */
+  /* 编辑大窗口: 占页面 95%, CKEditor 撑满剩余高度（modal 内容被 teleport 到 body, 只能写全局） */
   .files-editor-modal {
     position: relative; /* 缩放手把直接贴卡片边框定位 */
     display: flex;
     flex-direction: column;
 
-    /* naive 的 fade-in-scale-up 入场动画偶发卡在 enter-from(opacity:0 / scale .5)，
-       这个窗口是靠尺寸看内容的，直接把它钉成最终态，避免整页看不见 */
+    /* naive 的 fade-in-scale-up 入场动画偶发卡在 enter-from(opacity:0 / scale .5), 
+       这个窗口是靠尺寸看内容的, 直接把它钉成最终态, 避免整页看不见 */
     &:is(.fade-in-scale-up-transition-enter-from, .fade-in-scale-up-transition-enter-active) {
       opacity: 1 !important;
       transform: none !important;
     }
 
-    /* 退场同理：卡住时至少不可见、不可点，别做一层透明遮罩挡住页面 */
+    /* 退场同理: 卡住时至少不可见、不可点, 别做一层透明遮罩挡住页面 */
     &:is(
         .fade-in-scale-up-transition-leave-from,
         .fade-in-scale-up-transition-leave-active,
@@ -4106,14 +4106,14 @@
       pointer-events: none !important;
     }
 
-    /* naive 的 preset=card modal 结构是 .n-card > .n-card-content，不是 .n-card__content */
+    /* naive 的 preset=card modal 结构是 .n-card > .n-card-content, 不是 .n-card__content */
     .n-card-content {
       display: flex;
       flex: 1;
       flex-direction: column;
       min-height: 0;
 
-      /* 不能 hidden：角落的缩放手把要能贴到卡片边框外面一点 */
+      /* 不能 hidden: 角落的缩放手把要能贴到卡片边框外面一点 */
       overflow: visible;
     }
   }
@@ -4125,7 +4125,7 @@
     min-height: 0;
   }
 
-  /* 左上 / 右下的缩放手把：贴在卡片边框的两个角上，三角形里几条细斜线 */
+  /* 左上 / 右下的缩放手把: 贴在卡片边框的两个角上, 三角形里几条细斜线 */
   .files-resize-handle {
     position: absolute;
     z-index: 20;
@@ -4140,7 +4140,7 @@
       position: absolute;
       inset: 0;
 
-      /* 斜线细一点，13px 里挤三条会糊成一团 */
+      /* 斜线细一点, 13px 里挤三条会糊成一团 */
       background-image: repeating-linear-gradient(
         -45deg,
         currentColor 0,
@@ -4256,14 +4256,14 @@
     font-size: 12px;
   }
 
-  /* 把系统文件拖进窗口时，主区域给个虚框提示 */
+  /* 把系统文件拖进窗口时, 主区域给个虚框提示 */
   .files-pane--main.is-os-dragover {
     outline: 2px dashed var(--primary-color, #4a8fd0);
     outline-offset: -6px;
     background: rgb(74 143 208 / 6%);
   }
 
-  /* 冲突弹窗 / 回收站（teleport 到 body，必须写全局） */
+  /* 冲突弹窗 / 回收站（teleport 到 body, 必须写全局） */
   .conflict-list {
     display: flex;
     flex-direction: column;
