@@ -175,14 +175,14 @@
           <!-- 工具条单独一行: 按钮多, 塞在 card header 里会和面包屑重叠 -->
           <!-- 回收站视图: 原弹窗里的按钮全部搬到这一行, 另加"删除选中"(彻底删除) -->
           <n-space v-if="trashMode" class="files-toolbar" :size="8" :wrap="true" align="center">
-            <n-button size="tiny" quaternary title="返回原目录" @click="closeTrash">
+            <n-button size="small" quaternary title="返回原目录" @click="closeTrash">
               <template #icon>
                 <n-icon :component="ArrowBackOutline" />
               </template>
               返回
             </n-button>
             <n-button
-              size="tiny"
+              size="small"
               secondary
               :disabled="trashLoading || !trashItems.length"
               @click="toggleTrashSelectAll(!trashAllSelected)"
@@ -190,7 +190,7 @@
               {{ trashAllSelected ? '取消全选' : '全选' }}
             </n-button>
             <n-button
-              size="tiny"
+              size="small"
               secondary
               :disabled="trashLoading || !trashSelected.length"
               @click="restoreSelected"
@@ -201,7 +201,7 @@
               还原选中（{{ trashSelected.length }}）
             </n-button>
             <n-button
-              size="tiny"
+              size="small"
               secondary
               type="error"
               :disabled="trashLoading || !trashSelected.length"
@@ -212,11 +212,11 @@
               </template>
               删除选中（{{ trashSelected.length }}）
             </n-button>
-            <n-button size="tiny" secondary :disabled="trashLoading || !trashItems.length" @click="restoreAll">
+            <n-button size="small" secondary :disabled="trashLoading || !trashItems.length" @click="restoreAll">
               全部还原
             </n-button>
             <n-button
-              size="tiny"
+              size="small"
               secondary
               type="error"
               :disabled="trashLoading || !trashTotal"
@@ -225,7 +225,7 @@
               清空回收站
             </n-button>
             <!-- 刷新: 背景保持透明(与工具条同色), loading 态靠图标自转, 不出现灰色禁用底 -->
-            <n-button size="tiny" quaternary class="trash-refresh" title="刷新回收站" @click="loadTrash">
+            <n-button size="small" quaternary class="trash-refresh" title="刷新回收站" @click="loadTrash">
               <template #icon>
                 <n-icon :component="RefreshOutline" :class="{ 'is-spinning': trashLoading }" />
               </template>
@@ -278,13 +278,14 @@
               </template>
               上传
             </n-button>
-            <n-button size="small" quaternary :loading="listLoading" @click="refreshAll">刷新</n-button>
             <n-button size="small" quaternary title="回收站" @click="openTrash">
               <template #icon>
                 <n-icon :component="ArchiveOutline" />
               </template>
               回收站
             </n-button>
+            <!-- 刷新: 刷数据 + 表头复位(列顺序/排序回默认), 这是用户要的「一键回默认」 -->
+            <n-button size="small" quaternary :loading="listLoading" @click="handleRefreshClick">刷新</n-button>
           </n-space>
 
           <n-spin :show="listLoading && listLoaded">
@@ -347,7 +348,7 @@
                           >
                             {{ formatEpochSecond(item.deletedAt).slice(5) }}
                           </n-text>
-                          <n-button size="tiny" secondary :disabled="trashLoading" @click="restoreOne(item)">
+                          <n-button size="small" secondary :disabled="trashLoading" @click="restoreOne(item)">
                             还原
                           </n-button>
                         </div>
@@ -468,55 +469,51 @@
               </n-empty>
 
               <template v-else-if="viewMode === 'list'">
-                <!-- 列表状态栏(表头): 三列与数据行对齐, 点列名切换排序（替代原来的排序下拉, 少占一格工具条） -->
-                <div class="files-list-head" :class="{ 'is-multi': multiMode }">
-                  <span
-                    class="head-cell head-name"
-                    :class="{ 'is-sorted': sortKey === 'name' }"
-                    @click="toggleSort('name')"
-                  >
-                    名称
-                    <n-icon
-                      v-if="sortKey === 'name'"
-                      :component="sortAsc ? ArrowUpOutline : ArrowDownOutline"
+                <!-- 列表状态栏(表头): 列与数据行按同一份 colOrder 渲染, 点列名切换排序。
+                     列之间的 '|' 拖动调宽(相邻两列互换, 名称列吃剩余); 按住列名左右拖可以整列换位置 -->
+                <div
+                  ref="listHeadEl"
+                  class="files-list-head"
+                  :class="{ 'is-multi': multiMode }"
+                  :style="[colVars, { paddingLeft: `${headPadLeft}px` }]"
+                  @contextmenu="openHeadMenu($event)"
+                >
+                  <template v-for="(col, index) in colOrder" :key="col">
+                    <span
+                      v-if="index > 0"
+                      class="col-resizer"
+                      :title="`拖动调节 ${COL_LABEL[colOrder[index - 1]]} / ${COL_LABEL[col]} 列宽`"
+                      @pointerdown="startColResize($event, index)"
                     />
-                  </span>
-                  <span
-                    class="head-cell head-type"
-                    :class="{ 'is-sorted': sortKey === 'type' }"
-                    @click="toggleSort('type')"
-                  >
-                    Type
-                    <n-icon
-                      v-if="sortKey === 'type'"
-                      :component="sortAsc ? ArrowUpOutline : ArrowDownOutline"
-                    />
-                  </span>
-                  <span
-                    class="head-cell head-size"
-                    :class="{ 'is-sorted': sortKey === 'size' }"
-                    @click="toggleSort('size')"
-                  >
-                    Size
-                    <n-icon
-                      v-if="sortKey === 'size'"
-                      :component="sortAsc ? ArrowUpOutline : ArrowDownOutline"
-                    />
-                  </span>
-                  <span
-                    class="head-cell head-time"
-                    :class="{ 'is-sorted': sortKey === 'modified' }"
-                    @click="toggleSort('modified')"
-                  >
-                    Update date
-                    <n-icon
-                      v-if="sortKey === 'modified'"
-                      :component="sortAsc ? ArrowUpOutline : ArrowDownOutline"
-                    />
-                  </span>
+                    <span
+                      class="head-cell"
+                      :class="[
+                        `head-${col}`,
+                        {
+                          'is-sorted': sortKey === COL_SORT[col],
+                          'is-dragging': draggingCol === col,
+                          'is-offset': col === 'name' && index > 0,
+                          'is-drop-before': dropIndex === index && draggingCol !== null && draggingCol !== col,
+                          'is-drop-end':
+                            dropIndex === colOrder.length &&
+                            index === colOrder.length - 1 &&
+                            draggingCol !== col,
+                        },
+                      ]"
+                      :title="`点一下按${COL_LABEL[col]}排序; 按住左右拖动可以换列位置; 右键恢复默认`"
+                      @click="onHeadClick(col)"
+                      @pointerdown="startColDrag($event, col)"
+                    >
+                      {{ COL_LABEL[col] }}
+                      <n-icon
+                        v-if="sortKey === COL_SORT[col]"
+                        :component="sortAsc ? ArrowUpOutline : ArrowDownOutline"
+                      />
+                    </span>
+                  </template>
                 </div>
 
-                <n-list hoverable clickable>
+                <n-list hoverable clickable :style="colVars">
                   <n-list-item v-for="item in items" :key="item.remotePath">
                   <div
                     class="entry-row"
@@ -545,29 +542,38 @@
                       @update:checked="(checked: boolean) => toggleSelect(item, checked)"
                       @click.stop
                     />
-                    <n-icon
-                      :size="18"
-                      :component="item.directory ? Folder : fileIcon(item)"
-                      :color="item.directory ? dirColor(item.fileName) : fileIconColor(item)"
-                    />
-                    <!-- 双击文件名不再拦截: 统一交给行的 dblclick, 目录→进入, 文件→打开 -->
-                    <n-text
-                      class="entry-name"
-                      :title="item.fileName"
-                    >
-                      {{ item.fileName }}
-                    </n-text>
-                    <n-text v-if="item.symbolicLink" depth="3" class="entry-link">(link)</n-text>
-                    <!-- 类型列: 显示文件后缀(与表头 Type 列同宽), 目录统一 '-' -->
-                    <n-text depth="3" class="entry-type">
-                      {{ item.directory ? '-' : extensionOf(item) || '-' }}
-                    </n-text>
-                    <n-text depth="3" class="entry-size">
-                      {{ item.directory ? '-' : formatBytes(item.size) }}
-                    </n-text>
-                    <n-text depth="3" class="entry-time">
-                      {{ formatEpochSecond(item.lastModifiedEpochSecond) }}
-                    </n-text>
+                    <!-- 单元格按 colOrder 渲染: 名称列带着自己的图标/链接, 换序后图标跟着名称走 -->
+                    <template v-for="col in colOrder" :key="col">
+                      <n-icon
+                        v-if="col === 'name'"
+                        :size="18"
+                        :component="item.directory ? Folder : fileIcon(item)"
+                        :color="item.directory ? dirColor(item.fileName) : fileIconColor(item)"
+                      />
+                      <!-- 双击文件名不再拦截: 统一交给行的 dblclick, 目录→进入, 文件→打开 -->
+                      <n-text
+                        v-if="col === 'name'"
+                        class="entry-name"
+                        :title="item.fileName"
+                      >
+                        {{ item.fileName }}
+                      </n-text>
+                      <n-text
+                        v-if="col === 'name' && item.symbolicLink"
+                        depth="3"
+                        class="entry-link"
+                      >(link)</n-text>
+                      <!-- 类型列: 显示文件后缀(与表头 Type 列同宽), 目录统一 '-' -->
+                      <n-text v-if="col === 'type'" depth="3" class="entry-type">
+                        {{ item.directory ? '-' : extensionOf(item) || '-' }}
+                      </n-text>
+                      <n-text v-if="col === 'size'" depth="3" class="entry-size">
+                        {{ item.directory ? '-' : formatBytes(item.size) }}
+                      </n-text>
+                      <n-text v-if="col === 'time'" depth="3" class="entry-time">
+                        {{ formatEpochSecond(item.lastModifiedEpochSecond) }}
+                      </n-text>
+                    </template>
                   </div>
                 </n-list-item>
                 </n-list>
@@ -652,6 +658,20 @@
     >
       移动 {{ pointerDrag.paths.length }} 项
     </div>
+
+    <!-- 表头右键: 换过列顺序/列宽后回到默认 -->
+    <n-dropdown
+      trigger="manual"
+      placement="bottom-start"
+      :show="headMenu.show"
+      :x="headMenu.x"
+      :y="headMenu.y"
+      :options="headMenuOptions"
+      @select="handleHeadMenuSelect"
+      @clickoutside="headMenu.show = false"
+    >
+      <span class="ctx-anchor" />
+    </n-dropdown>
 
     <!-- 右键菜单: 树节点和内容行共用一套, 位置交给 n-dropdown 的 manual + x/y -->
     <n-dropdown
@@ -798,6 +818,52 @@
           class="files-resize-handle is-br"
           title="拖拽调整窗口大小"
           @pointerdown="startResize($event, 'br', pdfBox)"
+        />
+      </div>
+    </n-modal>
+
+    <!-- 视频播放: 双击视频弹这个窗。与 Media 播放页同一套 hls.js + 原生 video:
+         打开先问后端有没有切片, 有就播 HLS(秒开), 没有回退播原片直链(大文件要等缓冲)。
+         下载/关闭交给 video 自带控制条 + 窗口右上 ✕ -->
+    <n-modal
+      v-model:show="videoVisible"
+      preset="card"
+      class="files-video-modal"
+      :bordered="false"
+      :style="videoModalStyle"
+      :title="videoItem ? `${videoItem.fileName} · ${formatBytes(videoItem.size)}` : '视频播放'"
+      @after-leave="closeVideo"
+    >
+      <div class="files-video-body">
+        <div v-if="videoLoading || videoError" class="files-video-placeholder">
+          <n-spin v-if="videoLoading" size="small" />
+          <template v-else>
+            <n-text depth="3">{{ videoError }}</n-text>
+            <n-button size="tiny" secondary @click="videoItem && openVideo(videoItem)">重试</n-button>
+          </template>
+        </div>
+        <video
+          v-show="!videoError"
+          ref="videoEl"
+          class="files-video-el"
+          controls
+          autoplay
+          playsinline
+        />
+        <div v-if="!videoLoading && !videoError" class="files-video-tip">
+          {{ videoMode === 'hls' ? 'HLS 切片' : '原片直连（没有切片, 缓冲较慢）' }}
+        </div>
+
+        <!-- 与 PDF 预览窗同一套缩放把手 -->
+        <div
+          class="files-resize-handle is-tl"
+          title="拖拽调整窗口大小"
+          @pointerdown="startResize($event, 'tl', videoBox)"
+        />
+        <div
+          class="files-resize-handle is-br"
+          title="拖拽调整窗口大小"
+          @pointerdown="startResize($event, 'br', videoBox)"
         />
       </div>
     </n-modal>
@@ -950,6 +1016,10 @@
   } from '@vicons/antd';
   import * as netFiles from '@/api/netFiles';
   import type { SftpFileItem, SftpPage } from '@/api/netFiles';
+  // 视频播放与 Media 播放页同一套: hls.js + 原生 video(项目里没有 dplayer, 旧页的 DPlayer 已换掉)
+  import Hls from 'hls.js';
+  import { mediaFragmentStatus, mediaPlaylistUrl, mediaUuid } from '@/api/media';
+  import { useUser } from '@/store/modules/user';
   import { formatBytes, formatEpochSecond } from '@/utils/format';
   import { usePathCrumbs } from '@/hooks/usePathCrumbs';
   import { useImagePreview } from '@/hooks/useImagePreview';
@@ -969,6 +1039,9 @@
   ];
 
   const IMAGE_EXTENSIONS = ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg', 'ico'];
+
+  /** 可双击播放的视频后缀（与 Media 页 MediaSftpService.isVideo 保持同一批主流容器） */
+  const VIDEO_EXTENSIONS = ['mp4', 'mov', 'avi', 'mkv', 'webm', 'm4v', 'flv', 'wmv', 'mpg', 'mpeg'];
 
   /**
    * 文件图标按扩展名区分（.pdf → PDF 图标、.docx → Word 图标…）。
@@ -1082,13 +1155,30 @@
   const pdfLoading = ref(false);
   const pdfError = ref('');
   /** 与编辑器窗口同一套手感: 尺寸/偏移都是 px, 按住 header 拖、拖两个角缩放 */
-  const pdfBox = reactive({ w: 0, h: 0, dx: 0, dy: 0 });
-  const pdfModalStyle = computed(() => ({
+  const pdfBox = reactive({ w: 0, h: 0, dx: 0, dy: 0 });  const pdfModalStyle = computed(() => ({
     width: `${pdfBox.w}px`,
     height: `${pdfBox.h}px`,
     left: `${pdfBox.dx}px`,
     top: `${pdfBox.dy}px`,
   }));
+  /* ---------- 视频播放弹窗（双击视频打开: 有切片播切片, 没切片播原片） ---------- */
+  const videoVisible = ref(false);
+  const videoItem = ref<SftpFileItem | null>(null);
+  const videoLoading = ref(false);
+  const videoError = ref('');
+  /** 当前播的是切片还是原片: 在窗口底部给一行小字, 起播慢时用户知道是为什么 */
+  const videoMode = ref<'hls' | 'raw'>('raw');
+  const videoEl = ref<HTMLVideoElement | null>(null);
+  const videoBox = reactive({ w: 0, h: 0, dx: 0, dy: 0 });
+  const videoModalStyle = computed(() => ({
+    width: `${videoBox.w}px`,
+    height: `${videoBox.h}px`,
+    left: `${videoBox.dx}px`,
+    top: `${videoBox.dy}px`,
+  }));
+  let videoHls: Hls | null = null;
+  const userStore = useUser();
+
   /** 尺寸与偏移（naive 的 modal 靠 margin:auto 在 flex 里居中, 所以不能用 margin 改位置, 用 left/top 相对偏移） */
   const editorBox = reactive({ w: 0, h: 0, dx: 0, dy: 0 });
   const editorModalStyle = computed(() => ({
@@ -1109,13 +1199,17 @@
   function onModalPointerDown(event: PointerEvent) {
     const target = event.target as HTMLElement | null;
     if (!target) return;
-    const modal = target.closest('.files-editor-modal, .files-pdf-modal') as HTMLElement | null;
+    const modal = target.closest('.files-editor-modal, .files-pdf-modal, .files-video-modal') as HTMLElement | null;
     if (!modal) return;
     const header = target.closest('.n-card-header');
     if (!header || !modal.contains(header)) return;
     // header 里的按钮/单选框/输入框照旧是点按, 不要把点击当成拖拽
     if (target.closest('button, input, textarea, .n-radio-group, .n-base-selection')) return;
-    const box = modal.classList.contains('files-pdf-modal') ? pdfBox : editorBox;
+    const box = modal.classList.contains('files-pdf-modal')
+      ? pdfBox
+      : modal.classList.contains('files-video-modal')
+        ? videoBox
+        : editorBox;
     modalDrag = {
       startX: event.clientX,
       startY: event.clientY,
@@ -1161,6 +1255,14 @@
     pdfBox.h = Math.round(window.innerHeight * 0.88);
     pdfBox.dx = 0;
     pdfBox.dy = 0;
+  }
+
+  /** 视频窗比 PDF 窗小一圈: 视频控制条在底部, 留点空间不压到列表 */
+  function resetVideoBox() {
+    videoBox.w = Math.round(window.innerWidth * 0.8);
+    videoBox.h = Math.round(window.innerHeight * 0.8);
+    videoBox.dx = 0;
+    videoBox.dy = 0;
   }
 
   /**
@@ -1426,6 +1528,11 @@
     return extensionOf(item) === 'pdf';
   }
 
+  /** 视频: 双击弹窗直接播（有切片播 HLS, 没有播原片） */
+  function isVideoFile(item: SftpFileItem) {
+    return VIDEO_EXTENSIONS.includes(extensionOf(item));
+  }
+
   /** 列表/网格/搜索命中里的文件图标（按扩展名） */
   function fileIcon(item: SftpFileItem) {
     return fileIconByName(item.fileName).icon;
@@ -1497,6 +1604,283 @@
     }
     localStorage.setItem(SORT_KEY, JSON.stringify({ key: sortKey.value, asc: sortAsc.value }));
     applySort();
+  }
+
+  /* ---------- 列顺序（表头整列可以拖着换位置, 默认 名称 / Type / Size / Update date） ---------- */
+
+  type ColId = 'name' | 'type' | 'size' | 'time';
+
+  const COL_LABEL: Record<ColId, string> = {
+    name: '名称',
+    type: 'Type',
+    size: 'Size',
+    time: 'Update date',
+  };
+
+  /** 每列表头点一下按哪个字段排序 */
+  const COL_SORT: Record<ColId, SortKey> = {
+    name: 'name',
+    type: 'type',
+    size: 'size',
+    time: 'modified',
+  };
+
+  const COL_ORDER_KEY = 'ace-files-cols-order';
+  const DEFAULT_COL_ORDER: ColId[] = ['name', 'type', 'size', 'time'];
+
+  function readStoredOrder(): ColId[] {
+    try {
+      const raw = localStorage.getItem(COL_ORDER_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+        if (Array.isArray(parsed)) {
+          const valid = parsed.filter(
+            (value): value is ColId =>
+              value === 'name' || value === 'type' || value === 'size' || value === 'time',
+          );
+          const unique = Array.from(new Set(valid));
+          if (unique.length === 4) return unique;
+        }
+      }
+    } catch {
+      /* 坏数据就当没存过 */
+    }
+    return [...DEFAULT_COL_ORDER];
+  }
+
+  const colOrder = ref<ColId[]>(readStoredOrder());
+
+  /* 表头右键: 列换过序之后需要一个回到默认的入口 */
+  const headMenu = reactive({ show: false, x: 0, y: 0 });
+
+  const headMenuOptions = [
+    { label: '恢复默认列顺序', key: 'reset-order' },
+    { label: '恢复默认列宽', key: 'reset-width' },
+  ];
+
+  function openHeadMenu(event: MouseEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    headMenu.x = event.clientX;
+    headMenu.y = event.clientY;
+    headMenu.show = true;
+  }
+
+  function handleHeadMenuSelect(key: string) {
+    headMenu.show = false;
+    if (key === 'reset-order') {
+      colOrder.value = [...DEFAULT_COL_ORDER];
+      localStorage.removeItem(COL_ORDER_KEY);
+    } else if (key === 'reset-width') {
+      Object.assign(cols, COL_DEFAULT);
+      localStorage.removeItem(COL_STORE_KEY);
+    }
+  }
+
+  /** 名称列在第一列时, 行首多一个图标 + 间距, 表头要跟着缩进; 换序后这个缩进要重算 */
+  const firstIsName = computed(() => colOrder.value[0] === 'name');
+
+  const headPadLeft = computed(() => {
+    const base = firstIsName.value ? 48 : 20;
+    return base + (multiMode.value ? 28 : 0);
+  });
+
+  const draggingCol = ref<ColId | null>(null);
+  const dropIndex = ref(-1);
+  /** 刚拖完列的手松开后浏览器还会补一个 click, 不能让它顺手把排序切了 */
+  let colDragFinishedAt = 0;
+
+  type ColReorderDrag = { col: ColId; startX: number; startY: number; active: boolean };
+
+  let colReorderDrag: ColReorderDrag | null = null;
+
+  function startColDrag(event: PointerEvent, col: ColId) {
+    if (event.button !== 0 || colDrag) return;
+    colReorderDrag = { col, startX: event.clientX, startY: event.clientY, active: false };
+    document.addEventListener('pointermove', onColReorderMove);
+    document.addEventListener('pointerup', onColReorderUp, { once: true });
+  }
+
+  function onColReorderMove(event: PointerEvent) {
+    if (!colReorderDrag) return;
+    const dx = event.clientX - colReorderDrag.startX;
+    const dy = event.clientY - colReorderDrag.startY;
+    if (!colReorderDrag.active) {
+      // 先走一小段才认为是拖列: 原地点击还是要能排序
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx)) {
+        // 竖向不是换列的操作, 交回去当普通点击
+        document.removeEventListener('pointermove', onColReorderMove);
+        colReorderDrag = null;
+        return;
+      }
+      colReorderDrag.active = true;
+      draggingCol.value = colReorderDrag.col;
+      document.body.classList.add('files-col-reordering');
+    }
+    dropIndex.value = dropIndexAt(event.clientX);
+  }
+
+  /** 指针越过某列中线 = 插到那列前面; 全越过了就排到最后 */
+  function dropIndexAt(x: number) {
+    const cells = listHeadEl.value?.querySelectorAll<HTMLElement>('.head-cell');
+    if (!cells) return colOrder.value.length;
+    const list = Array.from(cells);
+    for (let index = 0; index < list.length; index += 1) {
+      const rect = list[index].getBoundingClientRect();
+      if (x < rect.left + rect.width / 2) return index;
+    }
+    return list.length;
+  }
+
+  function onColReorderUp() {
+    document.removeEventListener('pointermove', onColReorderMove);
+    document.body.classList.remove('files-col-reordering');
+    const drag = colReorderDrag;
+    const target = dropIndex.value;
+    colReorderDrag = null;
+    draggingCol.value = null;
+    dropIndex.value = -1;
+    if (!drag || !drag.active) return;
+    colDragFinishedAt = Date.now();
+    const from = colOrder.value.indexOf(drag.col);
+    if (from < 0) return;
+    // target 是「插到原数组第 target 项之前」, 自己那一项先移走, 后面的索引要往前挪一位
+    const to = target > from ? target - 1 : target;
+    if (to === from) return;
+    const next = [...colOrder.value];
+    next.splice(from, 1);
+    next.splice(Math.max(0, Math.min(next.length, to)), 0, drag.col);
+    colOrder.value = next;
+    localStorage.setItem(COL_ORDER_KEY, JSON.stringify(next));
+  }
+
+  /** 表头点击: 拖列刚结束的那一下不要顺带改排序 */
+  function onHeadClick(col: ColId) {
+    if (Date.now() - colDragFinishedAt < 300) return;
+    toggleSort(COL_SORT[col]);
+  }
+
+  /* ---------- 列宽（表头里的 '|' 分隔条拖拽调节, 名称列吃剩余宽度） ---------- */
+
+  type ColKey = 'type' | 'size' | 'time';
+
+  const COL_STORE_KEY = 'ace-files-cols';
+  const COL_MIN: Record<ColKey, number> = { type: 32, size: 48, time: 100 };
+  const COL_DEFAULT: Record<ColKey, number> = { type: 44, size: 68, time: 118 };
+  /** 名称列最少留这么宽, 拖到快没位置就停手, 不让文件名整列消失 */
+  const NAME_MIN_WIDTH = 120;
+
+  const cols = reactive<Record<ColKey, number>>({ ...COL_DEFAULT });
+
+  function readStoredCols() {
+    try {
+      const raw = localStorage.getItem(COL_STORE_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as Partial<Record<ColKey, number>>;
+      (Object.keys(COL_DEFAULT) as ColKey[]).forEach((key) => {
+        const value = Number(parsed[key]);
+        if (Number.isFinite(value) && value > 0) {
+          cols[key] = Math.max(COL_MIN[key], Math.round(value));
+        }
+      });
+    } catch {
+      /* 坏数据就当没存过 */
+    }
+  }
+
+  /** 表头行和数据行共用这三个变量, 两边才能一直对齐 */
+  const colVars = computed(() => ({
+    '--files-col-type': `${cols.type}px`,
+    '--files-col-size': `${cols.size}px`,
+    '--files-col-time': `${cols.time}px`,
+  }));
+
+  const listHeadEl = ref<HTMLElement | null>(null);
+
+  /** 该列最多能拖多宽: 容器宽度扣掉 padding、三个分隔条、名称最小宽和其它两列 */
+  function maxColWidth(key: ColKey) {
+    const total = listHeadEl.value?.clientWidth ?? window.innerWidth;
+    const others = (Object.keys(COL_DEFAULT) as ColKey[])
+      .filter((other) => other !== key)
+      .reduce((sum, other) => sum + cols[other], 0);
+    // 行首缩进随「名称列在不在最前」变, 20 = 右 padding, 30 = 三个 10px 分隔条
+    const room = total - headPadLeft.value - 20 - 30 - NAME_MIN_WIDTH - others;
+    return Math.max(COL_MIN[key], room);
+  }
+
+  type ColDrag = {
+    grow: ColKey;
+    /** 需求是「拖宽这一列」还是「拖窄这一列」(名称列左边那条要反着算) */
+    sign: number;
+    /** 宽度从谁身上出: 相邻的右列让位, 两者之和不变, 名称列吃剩下 */
+    shrink: ColKey | null;
+    startX: number;
+    growW: number;
+    shrinkW: number;
+  };
+
+  let colDrag: ColDrag | null = null;
+
+  /**
+   * 按住表头里的分隔条拖, 分隔条跟着鼠标走:
+   * 边界左边那列变宽, 右边相邻那列变窄(两列宽度之和不变, 名称列继续填满剩余的),
+   * 所以拖动过程中不会突然留白, 也不会把日期列挤出卡片。
+   * 列可以换序, 所以拖动时按「当前顺序里这条分隔条左右各是哪列」现算。
+   */
+  function startColResize(event: PointerEvent, index: number) {
+    event.preventDefault();
+    event.stopPropagation();
+    const left = colOrder.value[index - 1];
+    const right = colOrder.value[index];
+    if (!left || !right) return;
+    let grow: ColKey;
+    let shrink: ColKey | null;
+    let sign = 1;
+    if (left === 'name') {
+      // 名称弹性吃剩余: 它右边那列变窄, 名称自动变宽, 分隔条才跟着鼠标往右走
+      grow = right as ColKey;
+      shrink = null;
+      sign = -1;
+    } else if (right === 'name') {
+      grow = left as ColKey;
+      shrink = null;
+    } else {
+      grow = left as ColKey;
+      shrink = right as ColKey;
+    }
+    colDrag = {
+      grow,
+      sign,
+      shrink,
+      startX: event.clientX,
+      growW: cols[grow],
+      shrinkW: shrink ? cols[shrink] : 0,
+    };
+    document.body.classList.add('files-col-dragging');
+    document.addEventListener('pointermove', onColResizeMove);
+    document.addEventListener('pointerup', onColResizeUp, { once: true });
+  }
+
+  function onColResizeMove(event: PointerEvent) {
+    if (!colDrag) return;
+    const { grow, sign, shrink, growW, shrinkW } = colDrag;
+    const want = sign * (event.clientX - colDrag.startX);
+    // 上限: 一是别把名称列挤没了, 二是相邻列缩到最小宽就停, drag 过的这两列总和保持不变
+    let maxGain = Math.max(0, maxColWidth(grow) - growW);
+    if (shrink) maxGain = Math.min(maxGain, Math.max(0, shrinkW - COL_MIN[shrink]));
+    const gain = Math.max(-(growW - COL_MIN[grow]), Math.min(want, maxGain));
+    cols[grow] = Math.round(growW + gain);
+    if (shrink) cols[shrink] = Math.round(shrinkW - gain);
+  }
+
+  function onColResizeUp() {
+    if (colDrag) {
+      localStorage.setItem(COL_STORE_KEY, JSON.stringify({ ...cols }));
+    }
+    colDrag = null;
+    document.body.classList.remove('files-col-dragging');
+    document.removeEventListener('pointermove', onColResizeMove);
   }
 
   /** 排序比较: 文件夹永远在前, 同一组内按当前字段 + 升降序比较 */
@@ -2049,6 +2433,14 @@
       return;
     }
 
+    if (isVideoFile(item)) {
+      // 视频: 同样在弹窗里播, 有切片播切片(秒开), 没有就播原片
+      opened.value = null;
+      openedKind.value = 'other';
+      void openVideo(item);
+      return;
+    }
+
     if (!isTextFile(item)) {
       // 不可编辑: 右侧保留文件信息(可下载), 同时弹窗说清楚原因
       openedKind.value = 'other';
@@ -2118,6 +2510,112 @@
     pdfVisible.value = false;
     pdfUrl.value = '';
     pdfError.value = '';
+  }
+
+  /* ---------- 视频播放弹窗（双击视频: 先探切片, 有就 HLS, 没有回退原片） ---------- */
+
+  /** 切片缓存按账号分目录, 文件路径第一段就是账号（/garlam/media/a.mp4 → garlam） */
+  function ownerOfPath(path: string) {
+    const first = path.replace(/^\/+/, '').split('/')[0];
+    return first || account.value;
+  }
+
+  function destroyVideoHls() {
+    videoHls?.destroy();
+    videoHls = null;
+  }
+
+  /** 把地址交给 <video>: 切片走 hls.js(与 Media 播放页同一套), 原片直接给 src */
+  function attachVideo(url: string, mode: 'hls' | 'raw') {
+    const el = videoEl.value;
+    if (!el) return;
+    destroyVideoHls();
+    videoMode.value = mode;
+    el.removeAttribute('src');
+    if (mode === 'hls') {
+      if (Hls.isSupported()) {
+        const hls = new Hls({ enableWorker: false });
+        hls.loadSource(url);
+        hls.attachMedia(el);
+        hls.on(Hls.Events.ERROR, (_event, data) => {
+          // 清单/分片失效(缓存被清)直接退回原片, 比黑屏报错有用
+          if (data.fatal) {
+            destroyVideoHls();
+            void playRawVideo();
+          }
+        });
+        videoHls = hls;
+      } else if (el.canPlayType('application/vnd.apple.mpegurl')) {
+        el.src = url;
+      } else {
+        videoError.value = '当前浏览器不支持 HLS';
+        return;
+      }
+    } else {
+      el.src = url;
+    }
+    // 自动播放被浏览器拦掉不算错误, 用户点一下播放就行
+    void el.play().catch(() => {});
+  }
+
+  /** 原片直连: 大文件要等浏览器缓冲, 只在没切片/切片失效时走这条路 */
+  async function playRawVideo() {
+    const item = videoItem.value;
+    if (!item) return;
+    try {
+      const url = await netFiles.signedFileUrl({
+        mount: mountName.value || undefined,
+        path: item.remotePath,
+        inline: true,
+      });
+      if (!videoVisible.value) return;
+      attachVideo(url, 'raw');
+    } catch (error) {
+      videoError.value = (error as Error).message || '视频打开失败';
+    } finally {
+      videoLoading.value = false;
+    }
+  }
+
+  async function openVideo(item: SftpFileItem) {
+    videoItem.value = item;
+    videoError.value = '';
+    videoLoading.value = true;
+    videoMode.value = 'raw';
+    resetVideoBox();
+    videoVisible.value = true;
+    // 弹窗内容渲染出来才有 <video> 元素, 拿不到就没法 attach
+    await nextTick();
+    // 先问一次切片: HLS 是几百 KB 的清单 + 小分片, 比拉整个原片快一个量级
+    try {
+      const owner = ownerOfPath(item.remotePath);
+      const status = await mediaFragmentStatus(item.fileName, owner);
+      if (!videoVisible.value) return;
+      if (status.ready) {
+        attachVideo(
+          mediaPlaylistUrl(status.owner || owner, mediaUuid(item.fileName), userStore.getToken),
+          'hls'
+        );
+        videoLoading.value = false;
+        return;
+      }
+    } catch {
+      // 探测失败(无权限/网络)一律当没有切片, 回退原片, 不要在这里拦用户
+    }
+    await playRawVideo();
+  }
+
+  function closeVideo() {
+    destroyVideoHls();
+    const el = videoEl.value;
+    if (el) {
+      el.pause();
+      el.removeAttribute('src');
+      el.load();
+    }
+    videoVisible.value = false;
+    videoError.value = '';
+    videoLoading.value = false;
   }
 
   /* ---------- 图片全屏预览（细节在 hooks/useImagePreview） ---------- */
@@ -2940,6 +3438,22 @@
     }
     if (!rootReady.value) return;
     await Promise.all([reloadTree(), loadDirectory(currentPath.value)]);
+  }
+
+  /** 表头复位: 列顺序回到默认(名称/Type/Size/Update date), 排序回到按名称升序 */
+  function resetHeadToDefault() {
+    colOrder.value = [...DEFAULT_COL_ORDER];
+    localStorage.removeItem(COL_ORDER_KEY);
+    sortKey.value = 'name';
+    sortAsc.value = true;
+    localStorage.removeItem(SORT_KEY);
+    applySort();
+  }
+
+  /** 工具条的刷新: 刷数据的同时把表头复位(用户要的「刷新即回默认」) */
+  async function handleRefreshClick() {
+    resetHeadToDefault();
+    await refreshAll();
   }
 
   /* ============================================================
@@ -3890,6 +4404,8 @@
     window.addEventListener('drop', guardGlobalDrop);
     // 编辑器弹窗: 按住 header 可以拖动整个窗口(小屏时把窗口挪开看后面的内容)
     document.addEventListener('pointerdown', onModalPointerDown);
+    // 表头列宽: 用上次拖好的宽度, 没有就用默认
+    readStoredCols();
     void loadRoot();
 
   });
@@ -4262,7 +4778,7 @@
 
       /* 类型列与表头 Type 同宽, 右对齐贴着 Size */
       .entry-type {
-        width: 44px;
+        width: var(--files-col-type, 44px);
         text-align: right;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -4270,22 +4786,23 @@
 
       /* Size 列定宽右对齐: 数字位数不同也右缘齐, 表头才对得上 */
       .entry-size {
-        width: 68px;
+        width: var(--files-col-size, 68px);
         text-align: right;
-        margin-left: auto;
       }
 
       .entry-time {
-        width: 118px;
+        width: var(--files-col-time, 118px);
         text-align: right;
       }
     }
 
-    /* 列表状态栏(表头): 三列与数据行对齐, 点列名切换排序 */
+    /* 列表状态栏(表头): 四列与数据行对齐, 点列名切换排序; 列之间的 '|' 可拖动调宽 */
     .files-list-head {
       display: flex;
       align-items: center;
-      gap: 10px;
+
+      /* 列间距交给 col-resizer(10px, 中间一条竖线), 不再用 gap, 这样加了分隔条也不会挤偏列位置 */
+      gap: 0;
       box-sizing: border-box;
 
       /* 行首是 [图标 18px] + gap 10, 表头留同样的缩进, 名称列才和数据列对得上 */
@@ -4306,38 +4823,96 @@
         align-items: center;
         gap: 2px;
         cursor: pointer;
+        position: relative;
+        transition: opacity 0.12s;
 
         &:hover,
         &.is-sorted {
           color: var(--n-text-color, #333);
+        }
+
+        /* 按住列名往左右拖 = 整列换位置 */
+        &.is-dragging {
+          opacity: 0.4;
+        }
+
+        /* 插入位置提示: 目标列左侧(或末列右侧)亮一条竖线 */
+        &.is-drop-before::before,
+        &.is-drop-end::after {
+          content: '';
+          position: absolute;
+          top: -2px;
+          bottom: -2px;
+          width: 2px;
+          border-radius: 1px;
+          background-color: var(--primary-color, #4a8fd0);
+        }
+
+        &.is-drop-before::before {
+          left: -6px;
+        }
+
+        &.is-drop-end::after {
+          right: -6px;
         }
       }
 
       .head-name {
         min-width: 0;
         flex: 1 1 auto;
+
+        /* 名称列不在第一列时, 行里它还带着 18px 图标 + 10px 间距, 表头文字跟着让位才齐 */
+        &.is-offset {
+          padding-left: 28px;
+        }
       }
 
-      /* 按文件后缀(type)排序: 行里没有这列, 固定宽度占位, 右对齐贴着 Size */
+      /* 按文件后缀(type)排序: 宽度由 col-resizer 拖动决定, 右对齐贴着 Size */
       .head-type {
         flex: none;
-        width: 44px;
-        margin-left: auto;
+        width: var(--files-col-type, 44px);
         justify-content: flex-end;
       }
 
-      /* 与行里 .entry-size 一致: 定宽 80、右对齐, 右缘才对得上 */
+      /* 与行里 .entry-size 同宽同对齐, 右缘才对得上 */
       .head-size {
         flex: none;
-        width: 68px;
+        width: var(--files-col-size, 68px);
         justify-content: flex-end;
       }
 
       /* 与行里 .entry-time 同宽, 右对齐 */
       .head-time {
         flex: none;
-        width: 118px;
+        width: var(--files-col-time, 118px);
         justify-content: flex-end;
+      }
+
+      /* 可拖的列分隔线: 10px 热区(正好等于原来的列间距), 中间一条 1px 竖线 */
+      .col-resizer {
+        position: relative;
+        flex: none;
+        align-self: stretch;
+        width: 10px;
+        cursor: col-resize;
+        touch-action: none;
+
+        &::before {
+          content: '';
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          left: 50%;
+          width: 1px;
+          transform: translateX(-50%);
+          background-color: var(--n-border-color, rgb(128 128 128 / 30%));
+          transition: background-color 0.12s;
+        }
+
+        &:hover::before {
+          width: 2px;
+          background-color: var(--primary-color, #4a8fd0);
+        }
       }
     }
 
@@ -4456,6 +5031,69 @@
     justify-content: center;
     gap: 8px;
     color: #fff;
+  }
+
+  /* 视频播放窗: 与 PDF 窗同一套卡片/把手, 只是底色按播放器走纯黑 */
+  .files-video-modal {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+
+    &:is(.fade-in-scale-up-transition-enter-from, .fade-in-scale-up-transition-enter-active) {
+      opacity: 1 !important;
+      transform: none !important;
+    }
+
+    .n-card-content {
+      display: flex;
+      flex: 1;
+      flex-direction: column;
+      min-height: 0;
+      padding: 0;
+      overflow: hidden;
+    }
+  }
+
+  .files-video-body {
+    position: relative;
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: center;
+    min-height: 0;
+    background-color: #000;
+  }
+
+  /* contain 而不是 cover: 竖屏/宽屏片源都按原比例完整显示 */
+  .files-video-el {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background-color: #000;
+  }
+
+  .files-video-placeholder {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    color: #fff;
+  }
+
+  /* 左上角一行小字: 说清当前播的是切片还是原片(原片要等缓冲); 放顶部避开底部控制条 */
+  .files-video-tip {
+    position: absolute;
+    top: 8px;
+    left: 12px;
+    padding: 2px 8px;
+    color: rgb(255 255 255 / 75%);
+    font-size: 12px;
+    pointer-events: none;
+    background-color: rgb(0 0 0 / 45%);
+    border-radius: 4px;
   }
 
   /* 左上 / 右下的缩放手把: 贴在卡片边框的两个角上, 三角形里几条细斜线 */

@@ -120,3 +120,16 @@ export function mediaUuid(name: string) {
   const dot = base.lastIndexOf('.');
   return dot > 0 ? base.slice(0, dot) : base;
 }
+
+/**
+ * 切片是否就绪。Files 页双击视频前先问一次：
+ * ready=true 用 mediaPlaylistUrl 播切片（HLS 秒开），否则回退 signedFileUrl 播原片。
+ */
+export function mediaFragmentStatus(name: string, owner?: string) {
+  const query = new URLSearchParams({ name });
+  if (owner) query.set('owner', owner);
+  return Alova.Get<{ ready: boolean; owner: string }>(
+    `/api/media/fragment/status?${query.toString()}`,
+    { cacheFor: 0 }
+  );
+}
