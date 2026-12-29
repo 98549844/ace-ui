@@ -80,6 +80,7 @@
         @dragover="onPaneDragOver"
         @dragleave="onPaneDragLeave"
         @drop="onPaneDrop"
+        @contextmenu.prevent="openBlankContextMenu"
       >
         <n-card size="small">
           <template #header>
@@ -1447,6 +1448,8 @@
     target: null as SftpFileItem | null,
     /** 该菜单实际作用的目录（target 是目录就是它自己, 是文件就是父目录） */
     dirPath: '/',
+    /** 在工作区空白处点的: 弹文件管理器那套"新建/粘贴/全选/刷新"菜单, 不是浏览器的默认菜单 */
+    blank: false,
   });
 
   /* ---------- 表单弹窗 ---------- */
@@ -2847,17 +2850,28 @@
    *  右键菜单
    * ============================================================ */
 
-  function showContextMenu(event: MouseEvent, target: SftpFileItem | null, dirPath: string) {
+  function showContextMenu(event: MouseEvent, target: SftpFileItem | null, dirPath: string, blank = false) {
     contextMenu.x = event.clientX;
     contextMenu.y = event.clientY;
     contextMenu.target = target;
     contextMenu.dirPath = dirPath;
+    contextMenu.blank = blank;
     contextMenu.show = true;
   }
 
   /** 在树区域空白处右键: 操作对象是根目录 */
   function openRootContextMenu(event: MouseEvent) {
     showContextMenu(event, null, rootPath.value);
+  }
+
+  /**
+   * 工作区(列表/网格)空白处右键: 给文件管理器惯用的那套功能(新建 / 粘贴 / 全选 / 刷新 / 上一级),
+   * 而不是浏览器自己的右键菜单。回收站里的空白右键没有这些语义, 只挡掉浏览器菜单。
+   */
+  function openBlankContextMenu(event: MouseEvent) {
+    if (trashMode.value) return;
+    activePanel.value = 'list';
+    showContextMenu(event, null, currentPath.value, true);
   }
 
   /** 在内容行右键: 菜单作用对象是这一行（已多选则整组生效） */
@@ -2874,6 +2888,32 @@
     const target = contextMenu.target;
     // 账号根下三个系统默认目录: 不能重命名、不能剪切移动(改了名下次进页面还会重建一个), 但复制是允许的
     const locked = !!target && isProtectedDir(target.remotePath);
+    // 空白处右键: 只放"作用于当前目录"的常用功能, 不针对某个条目
+    if (contextMenu.blank) {
+      return [
+        {
+          label: '新建',
+          key: 'new',
+          icon: () => h(NIcon, null, { default: () => h(CreateOutline) }),
+          children: [
+            { label: '新建文件夹', key: 'mkdir' },
+            { label: '新建文件', key: 'newfile' },
+          ],
+        },
+        {
+          label: clipboard.value ? `粘贴 (${clipboard.value.paths.length})` : '粘贴',
+          key: 'paste',
+          disabled: !clipboard.value,
+        },
+        { type: 'divider', key: 'd0' },
+        { label: '全选', key: 'selectall', disabled: !items.value.length },
+        { label: '刷新', key: 'refresh' },
+        { label: '上一级', key: 'up', disabled: !canGoUp.value },
+        { type: 'divider', key: 'd1' },
+        { label: '恢复默认列顺序', key: 'resetorder' },
+        { label: '恢复默认列宽', key: 'resetwidth' },
+      ];
+    }
     return [
       {
         label: '新建',
@@ -2917,6 +2957,24 @@
     }
     if (key === 'paste') {
       await pasteInto(dir);
+      return;
+    }
+    // 空白处菜单里那些"作用于当前目录"的项
+    if (key === 'selectall') {
+      multiMode.value = true;
+      selectAll();
+      return;
+    }
+    if (key === 'refresh') {
+      await refreshAll();
+      return;
+    }
+    if (key === 'up') {
+      goUp();
+      return;
+    }
+    if (key === 'resetorder' || key === 'resetwidth') {
+      handleHeadMenuSelect(key === 'resetorder' ? 'reset-order' : 'reset-width');
       return;
     }
     if (!target) return;
