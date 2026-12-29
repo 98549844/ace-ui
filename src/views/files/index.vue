@@ -992,6 +992,19 @@
     <div v-if="previewShow && previewLoading" class="files-preview-loading">
       <img :src="loadingGif" class="files-preview-loading-gif" alt="loading" />
     </div>
+
+    <!--
+      批量操作进行中: 盖一层全页遮罩 + 顶部 indeterminate 进度条.
+      遮罩挡住所有点击/右键(鼠标事件被它吃掉), 键盘快捷键在 handleKeydown 里一并挡,
+      避免上一笔还在搬对象时又发起第二笔, 造成同名/半成品目录之类的未知状态.
+    -->
+    <div v-if="busyLabel" class="files-busy-mask" aria-busy="true">
+      <div class="files-busy-card">
+        <div class="files-busy-bar"><span /></div>
+        <n-text strong>{{ busyLabel }}</n-text>
+        <n-text depth="3" style="font-size: 12px">请稍候, 完成前请不要重复操作</n-text>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -1185,6 +1198,26 @@
   /* ---------- 剪贴板 / 拖拽 ---------- */
   const clipboard = ref<{ mode: 'copy' | 'cut'; paths: string[] } | null>(null);
   const dragging = ref<string[] | null>(null);
+
+  /* ---------- 批量操作的全局忙状态 ----------
+   * 删除/粘贴/移动/还原/彻底删除这类操作, 对象存储上要逐对象搬或删, 几百个就是几秒;
+   * 期间若再点一次(或按键盘) 会并发发起第二笔, 可能出现同名抢占、半成品目录,
+   * 所以统一用 withBusy 包起来: 整页盖遮罩 + 顶部进度条 + 吃掉键盘/右键. */
+  const busyLabel = ref('');
+
+  async function withBusy<T>(label: string, task: () => Promise<T>): Promise<T> {
+    busyLabel.value = label;
+    // 进入 processing 之后屏幕上只留遮罩: 把已经打开/正在关闭的 dialog 全关掉
+    // (naive 的 dialog 要等 onPositiveClick 的 promise resolve 才真正卸载, 于是"确认框 + 遮罩"会叠着),
+    // 避免处理期间还有第二个确认框在背后等人点, 点出来的第二笔和第一笔撞车。
+    // 放到 nextTick 里做, 不在 dialog 自己的点击调用栈里销毁它自身。
+    void nextTick(() => dialog.destroyAll());
+    try {
+      return await task();
+    } finally {
+      busyLabel.value = '';
+    }
+  }
 
   /* ---------- 打开的文件 ---------- */
   const opened = ref<SftpFileItem | null>(null);
@@ -2861,6 +2894,7 @@
 
   /** 在树区域空白处右键: 操作对象是根目录 */
   function openRootContextMenu(event: MouseEvent) {
+    if (busyLabel.value) return;
     showContextMenu(event, null, rootPath.value);
   }
 
@@ -2869,6 +2903,7 @@
    * 而不是浏览器自己的右键菜单。回收站里的空白右键没有这些语义, 只挡掉浏览器菜单。
    */
   function openBlankContextMenu(event: MouseEvent) {
+    if (busyLabel.value) return;
     if (trashMode.value) return;
     activePanel.value = 'list';
     showContextMenu(event, null, currentPath.value, true);
@@ -2876,6 +2911,7 @@
 
   /** 在内容行右键: 菜单作用对象是这一行（已多选则整组生效） */
   function openEntryContextMenu(event: MouseEvent, item: SftpFileItem) {
+    if (busyLabel.value) return;
     activePanel.value = 'list';
     if (!selectedPaths.value.includes(item.remotePath)) {
       selectedPaths.value = [item.remotePath];
@@ -3098,8 +3134,12 @@
       await refreshAfterChange(dir);
       if (dir !== currentPath.value) await refreshAfterChange(currentPath.value);
     };
+    // 大目录粘贴/移动在后端是多线程搬运, 全程盖忙碌遮罩, 期间整页点不动
+    const busyVerb = board.mode === 'copy' ? '粘贴' : '移动';
     try {
-      const result = await run(options ?? (autoKeepBoth ? { keepBoth: true } : {}));
+      const result = await withBusy(`正在${busyVerb} ${board.paths.length} 项…`, () =>
+        run(options ?? (autoKeepBoth ? { keepBoth: true } : {})),
+      );
       await report(result, board.mode);
       if (autoKeepBoth && (result.copied ?? 0) > 0) {
         message.info('同一个目录内复制, 同名项已自动加 _1.._9999 后缀');
@@ -3113,13 +3153,15 @@
               message.info('已跳过同名项');
               return;
             }
-            const retry = await run({ overwrite: choice === 'overwrite', keepBoth: choice === 'keepBoth' });
+            const retry = await withBusy(`正在${busyVerb} ${board.paths.length} 项…`, () =>
+              run({ overwrite: choice === 'overwrite', keepBoth: choice === 'keepBoth' }),
+            );
             await report(retry, board.mode);
           },
         );
       }
     } catch (error) {
-      message.error((error as Error).message || '粘贴失败');
+      message.error((error as Error).message || `${busyVerb}失败`);
     }
   }
 
@@ -3476,28 +3518,32 @@
         : `「${label}」将移入回收站, 可在回收站里还原。`,
       positiveText: permanent ? '彻底删除' : '移入回收站',
       negativeText: '取消',
-      onPositiveClick: async () => {
-        try {
-          const result = await netFiles.deletePaths({
-            mount: mountName.value || undefined,
-            paths: deletable,
-            permanent,
-          });
-          if (result.failed?.length) {
-            message.error(`${result.failed.length} 项删除失败: ${result.failed[0].message}`);
-          } else {
-            message.success(permanent ? `已彻底删除 ${result.deleted} 项` : `已移入回收站 ${result.deleted} 项`);
+      onPositiveClick: async () =>
+        // 目录里可能有几百个对象, 后端并发搬运期间整页盖遮罩, 避免再进行第二笔操作
+        withBusy(permanent ? `正在彻底删除 ${deletable.length} 项…` : `正在移入回收站 ${deletable.length} 项…`, async () => {
+          try {
+            const result = await netFiles.deletePaths({
+              mount: mountName.value || undefined,
+              paths: deletable,
+              permanent,
+            });
+            if (result.failed?.length) {
+              message.error(`${result.failed.length} 项删除失败: ${result.failed[0].message}`);
+            } else {
+              message.success(
+                permanent ? `已彻底删除 ${result.deleted} 项` : `已移入回收站 ${result.deleted} 项`,
+              );
+            }
+            if (opened.value && deletable.includes(opened.value.remotePath)) doCloseOpened();
+            selectedPaths.value = selectedPaths.value.filter((path) => !deletable.includes(path));
+            // 删除项所在目录与当前目录常常是同一个, 别连刷两遍
+            const dir = parentOf(deletable[0]);
+            await refreshAfterChange(dir);
+            if (dir !== currentPath.value) await refreshAfterChange(currentPath.value);
+          } catch (error) {
+            message.error((error as Error).message || '删除失败');
           }
-          if (opened.value && deletable.includes(opened.value.remotePath)) doCloseOpened();
-          selectedPaths.value = selectedPaths.value.filter((path) => !deletable.includes(path));
-          // 删除项所在目录与当前目录常常是同一个, 别连刷两遍
-          const dir = parentOf(deletable[0]);
-          await refreshAfterChange(dir);
-          if (dir !== currentPath.value) await refreshAfterChange(currentPath.value);
-        } catch (error) {
-          message.error((error as Error).message || '删除失败');
-        }
-      },
+        }),
     });
   }
 
@@ -4130,49 +4176,52 @@
       content: `选中的 ${ids.length} 项会被直接删除, 不会留在回收站, 无法恢复。确定吗？`,
       positiveText: '彻底删除',
       negativeText: '取消',
-      onPositiveClick: async () => {
-        trashLoading.value = true;
-        try {
-          const result = await netFiles.deleteTrashItems({ mount: mountName.value || undefined, ids });
-          if (result.failed?.length) {
-            message.warning(`${result.deleted} 项已删除, ${result.failed.length} 项失败`);
-          } else {
-            message.success(`已彻底删除 ${result.deleted} 项`);
+      onPositiveClick: async () =>
+        withBusy(`正在彻底删除 ${ids.length} 项…`, async () => {
+          trashLoading.value = true;
+          try {
+            const result = await netFiles.deleteTrashItems({ mount: mountName.value || undefined, ids });
+            if (result.failed?.length) {
+              message.warning(`${result.deleted} 项已删除, ${result.failed.length} 项失败`);
+            } else {
+              message.success(`已彻底删除 ${result.deleted} 项`);
+            }
+            await loadTrash();
+          } catch (error) {
+            message.error((error as Error).message || '删除失败');
+          } finally {
+            trashLoading.value = false;
           }
-          await loadTrash();
-        } catch (error) {
-          message.error((error as Error).message || '删除失败');
-        } finally {
-          trashLoading.value = false;
-        }
-      },
+        }),
     });
   }
 
   async function restoreIds(ids: string[]) {
     if (!ids.length || trashLoading.value) return;
-    trashLoading.value = true;
-    try {
-      const result = await netFiles.restoreTrash({ mount: mountName.value || undefined, ids });
-      if (result.failed?.length) {
-        message.warning(`${result.restored} 项还原成功, ${result.failed.length} 项失败`);
-      } else {
-        message.success(`已还原 ${result.restored} 项`);
+    await withBusy(`正在还原 ${ids.length} 项…`, async () => {
+      trashLoading.value = true;
+      try {
+        const result = await netFiles.restoreTrash({ mount: mountName.value || undefined, ids });
+        if (result.failed?.length) {
+          message.warning(`${result.restored} 项还原成功, ${result.failed.length} 项失败`);
+        } else {
+          message.success(`已还原 ${result.restored} 项`);
+        }
+        if (result.conflicts?.length) message.warning(`${result.conflicts.length} 项因为原位置已有同名文件没还原`);
+        await loadTrash();
+        if (trashMode.value) {
+          // 还在回收站里: 只静默刷一遍左树(还原可能让原目录多了条目), 不能切回目录视图
+          await reloadTree();
+        } else {
+          // refreshAfterChange 已经连带刷了左侧树, 不用再 reloadTree（否则又多一条 list）
+          await refreshAfterChange(currentPath.value);
+        }
+      } catch (error) {
+        message.error((error as Error).message || '还原失败');
+      } finally {
+        trashLoading.value = false;
       }
-      if (result.conflicts?.length) message.warning(`${result.conflicts.length} 项因为原位置已有同名文件没还原`);
-      await loadTrash();
-      if (trashMode.value) {
-        // 还在回收站里: 只静默刷一遍左树(还原可能让原目录多了条目), 不能切回目录视图
-        await reloadTree();
-      } else {
-        // refreshAfterChange 已经连带刷了左侧树, 不用再 reloadTree（否则又多一条 list）
-        await refreshAfterChange(currentPath.value);
-      }
-    } catch (error) {
-      message.error((error as Error).message || '还原失败');
-    } finally {
-      trashLoading.value = false;
-    }
+    });
   }
 
   function emptyAll() {
@@ -4181,15 +4230,19 @@
       content: '回收站里的内容会被彻底删除, 无法恢复。确定吗？',
       positiveText: '清空',
       negativeText: '取消',
-      onPositiveClick: async () => {
-        try {
-          const result = await netFiles.emptyTrash({ mount: mountName.value || undefined });
-          message.success(`已清空 ${result.removed} 项`);
-          await loadTrash();
-        } catch (error) {
-          message.error((error as Error).message || '清空失败');
-        }
-      },
+      onPositiveClick: async () =>
+        withBusy('正在清空回收站…', async () => {
+          trashLoading.value = true;
+          try {
+            const result = await netFiles.emptyTrash({ mount: mountName.value || undefined });
+            message.success(`已清空 ${result.removed} 项`);
+            await loadTrash();
+          } catch (error) {
+            message.error((error as Error).message || '清空失败');
+          } finally {
+            trashLoading.value = false;
+          }
+        }),
     });
   }
 
@@ -4378,6 +4431,8 @@
   }
 
   function handleKeydown(event: KeyboardEvent) {
+    // 批量操作(删除/粘贴/移动/还原/彻底删除)还在跑: 键盘一律不响应, 免得再发起第二笔把状态搞乱
+    if (busyLabel.value) return;
     // Esc 退出编辑: 有未保存修改就先弹确认（对话框打开时不再二次触发, 交给对话框自己处理 Esc）
     if (event.key === 'Escape' && editorVisible.value) {
       event.preventDefault();
@@ -4593,6 +4648,8 @@
 <style lang="less" scoped>
   /* 只做布局, 颜色一律交给 naive 的主题变量（暗色下自动跟随） */
   .files-page {
+    position: relative;
+
     .n-card {
       height: 100%;
     }
@@ -5484,6 +5541,77 @@
   .files-trash-wrap {
     position: relative;
     min-height: 160px;
+  }
+
+  /* 批量操作遮罩: 盖住整个 Files 页, 请求期间谁也点不到(遮罩自己吃掉鼠标事件) */
+  .files-busy-mask {
+    position: absolute;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+
+    /* 固定白/深两档, 不吃主题变量(理由同 .files-loading-mask) */
+    background: rgb(255 255 255 / 55%);
+    cursor: progress;
+    border-radius: 4px;
+  }
+
+  body.ace-dark .files-busy-mask {
+    background: rgb(24 24 28 / 55%);
+  }
+
+  .files-busy-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    margin-top: 96px;
+    padding: 18px 26px 16px;
+    min-width: 260px;
+    background: #fff;
+    border-radius: 10px;
+    box-shadow: 0 6px 24px rgb(0 0 0 / 16%);
+  }
+
+  body.ace-dark .files-busy-card {
+    background: #24242a;
+    box-shadow: 0 6px 24px rgb(0 0 0 / 55%);
+  }
+
+  /* 顶部 indeterminate 进度条: 没有真实进度时来回扫的条, 比转圈更能说明"正在忙" */
+  .files-busy-bar {
+    position: relative;
+    width: 100%;
+    height: 3px;
+    overflow: hidden;
+    border-radius: 2px;
+    background: rgb(0 0 0 / 8%);
+  }
+
+  body.ace-dark .files-busy-bar {
+    background: rgb(255 255 255 / 12%);
+  }
+
+  .files-busy-bar span {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    width: 40%;
+    border-radius: 2px;
+    background: #2d8cf0;
+    animation: files-busy-slide 1.1s ease-in-out infinite;
+  }
+
+  @keyframes files-busy-slide {
+    0% {
+      left: -40%;
+    }
+
+    100% {
+      left: 100%;
+    }
   }
 
   /* loading 遮罩: 盖住整块内容, 让勾选/还原/删除/清空在请求期间都点不到 */
