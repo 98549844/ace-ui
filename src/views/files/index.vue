@@ -693,6 +693,7 @@
           v-model:value="textContent"
           type="textarea"
           :autosize="false"
+          :resizable="false"
           :readonly="previewTruncated"
           placeholder="空文件"
           class="viewer-text"
