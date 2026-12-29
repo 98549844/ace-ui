@@ -242,6 +242,52 @@
             <n-button v-if="multiMode" size="small" secondary :disabled="!items.length" @click="selectAll">
               全选
             </n-button>
+            <!-- 剪切 / 复制 / 粘贴 / 重命名: 图标按钮, 与右键菜单同一套逻辑, 没有选中就禁用;
+                 系统默认目录(gallery/media/documents)能复制但不能剪切、不能改名 -->
+            <n-button
+              size="small"
+              quaternary
+              :title="selectedAllProtected ? '系统默认目录不能剪切' : '剪切 (Ctrl+X)'"
+              :disabled="!selectedPaths.length || selectedAllProtected"
+              @click="toolbarToClipboard('cut')"
+            >
+              <template #icon>
+                <n-icon :component="ScissorOutlined" />
+              </template>
+            </n-button>
+            <n-button
+              size="small"
+              quaternary
+              title="复制 (Ctrl+C)"
+              :disabled="!selectedPaths.length"
+              @click="toolbarToClipboard('copy')"
+            >
+              <template #icon>
+                <n-icon :component="CopyOutlined" />
+              </template>
+            </n-button>
+            <n-button
+              size="small"
+              quaternary
+              :title="clipboard ? `粘贴 (Ctrl+V) ${clipboard.paths.length} 项` : '粘贴 (Ctrl+V)'"
+              :disabled="!clipboard"
+              @click="toolbarPaste"
+            >
+              <template #icon>
+                <n-icon :component="SnippetsOutlined" />
+              </template>
+            </n-button>
+            <n-button
+              size="small"
+              quaternary
+              :title="selectedAllProtected ? '系统默认目录不能重命名' : '重命名'"
+              :disabled="selectedPaths.length !== 1 || selectedAllProtected"
+              @click="toolbarRename"
+            >
+              <template #icon>
+                <n-icon :component="FontSizeOutlined" />
+              </template>
+            </n-button>
             <n-button
               size="small"
               secondary
@@ -1001,6 +1047,7 @@
   // 文件图标按扩展名区分: 只用图标库里现成的 File* / 媒体图标, 不自绘
   import {
     AudioOutlined,
+    CopyOutlined,
     FileExcelOutlined,
     FileGifOutlined,
     FileImageOutlined,
@@ -1012,6 +1059,9 @@
     FileUnknownOutlined,
     FileWordOutlined,
     FileZipOutlined,
+    FontSizeOutlined,
+    ScissorOutlined,
+    SnippetsOutlined,
     VideoCameraOutlined,
   } from '@vicons/antd';
   import * as netFiles from '@/api/netFiles';
@@ -2822,6 +2872,8 @@
 
   const contextOptions = computed(() => {
     const target = contextMenu.target;
+    // 账号根下三个系统默认目录: 不能重命名、不能剪切移动(改了名下次进页面还会重建一个), 但复制是允许的
+    const locked = !!target && isProtectedDir(target.remotePath);
     return [
       {
         label: '新建',
@@ -2841,8 +2893,8 @@
       { label: '打开', key: 'open', disabled: !target },
       { label: '下载', key: 'download', disabled: !target },
       { type: 'divider', key: 'd2' },
-      { label: '重命名', key: 'rename', disabled: !target },
-      { label: '剪切', key: 'cut', disabled: !target },
+      { label: '重命名', key: 'rename', disabled: !target || locked },
+      { label: '剪切', key: 'cut', disabled: !target || locked },
       { label: '复制', key: 'copy', disabled: !target },
       { label: '删除', key: 'delete', disabled: !target },
       { type: 'divider', key: 'd3' },
@@ -2913,9 +2965,59 @@
     return [target.remotePath];
   }
 
+  /* ---------- 工具条上的剪切 / 复制 / 粘贴 / 重命名(和右键菜单同一套逻辑) ---------- */
+
+  /** 选中的全是系统默认目录(账号根下的 gallery/media/documents): 重命名与剪切都要挡掉, 复制仍允许 */
+  const selectedAllProtected = computed(
+    () => selectedPaths.value.length > 0 && selectedPaths.value.every((path) => isProtectedDir(path)),
+  );
+
+  /** 工具条只认列表里勾选的行, 右键那套还会看左树, 两处语义分开更直观 */
+  function toolbarToClipboard(mode: 'cut' | 'copy') {
+    let paths = [...selectedPaths.value];
+    if (!paths.length) return;
+    if (mode === 'cut') {
+      // 系统默认目录不能剪切: 混选时只搬普通项, 明确告诉用户哪些被留下
+      const locked = paths.filter((path) => isProtectedDir(path));
+      if (locked.length) {
+        message.warning(`${PROTECTED_DIR_NAMES.join(' / ')} 是系统默认目录, 不能剪切`);
+        paths = paths.filter((path) => !isProtectedDir(path));
+        if (!paths.length) return;
+      }
+    }
+    clipboard.value = { mode, paths };
+    message.info(mode === 'cut' ? `已剪切 ${paths.length} 项` : `已复制 ${paths.length} 项`);
+  }
+
+  async function toolbarPaste() {
+    if (!clipboard.value) return;
+    await pasteInto(currentPath.value);
+  }
+
+  /** 重命名一次只能一个, 且系统默认目录不能改名: 多选时按钮是禁用的, 这里再兜一层 */
+  function toolbarRename() {
+    const paths = selectedPaths.value;
+    if (paths.length !== 1) return;
+    if (isProtectedDir(paths[0])) {
+      message.warning(`${PROTECTED_DIR_NAMES.join(' / ')} 是系统默认目录, 不能重命名`);
+      return;
+    }
+    const item = items.value.find((entry) => entry.remotePath === paths[0]);
+    if (!item) return;
+    openForm('rename', item);
+  }
+
   async function pasteInto(dir: string, options?: { overwrite?: boolean; keepBoth?: boolean }) {
     const board = clipboard.value;
     if (!board) return;
+    // 粘贴到源文件/目录自己所在的目录: 复制→自动加 _1.._9999 后缀留两份(和同名文件的处理完全一致);
+    // 剪切→本来就搬不进去, 直接提示, 不跑一趟无效请求
+    const sameDir = board.paths.every((path) => parentOf(path) === dir);
+    if (board.mode === 'cut' && sameDir) {
+      message.info('已经在这个目录里了');
+      return;
+    }
+    const autoKeepBoth = board.mode === 'copy' && sameDir;
     const run = async (opts: { overwrite?: boolean; keepBoth?: boolean }) => {
       const params = {
         mount: mountName.value || undefined,
@@ -2939,8 +3041,11 @@
       if (dir !== currentPath.value) await refreshAfterChange(currentPath.value);
     };
     try {
-      const result = await run(options ?? {});
+      const result = await run(options ?? (autoKeepBoth ? { keepBoth: true } : {}));
       await report(result, board.mode);
+      if (autoKeepBoth && (result.copied ?? 0) > 0) {
+        message.info('同一个目录内复制, 同名项已自动加 _1.._9999 后缀');
+      }
       if (result.conflicts?.length) {
         askConflict(
           board.mode === 'copy' ? '粘贴时发现同名文件' : '移动时发现同名文件',
@@ -3465,6 +3570,10 @@
   function openForm(mode: FormMode, target?: SftpFileItem | null, dir?: string) {
     if (mode === 'rename') {
       if (!target) return;
+      if (isProtectedDir(target.remotePath)) {
+        message.warning(`${PROTECTED_DIR_NAMES.join(' / ')} 是系统默认目录, 不能重命名`);
+        return;
+      }
       renameTarget.value = target;
       formValue.value = target.fileName;
     } else {
@@ -4225,6 +4334,9 @@
       dismissNotEditable();
       return;
     }
+    // 有弹窗/对话框挡着时, 键盘全交给弹窗自己处理(Enter 确认、Esc 取消);
+    // 否则"选中文件 → Delete 弹确认 → Enter"会一边确认删除一边又把文件打开预览
+    if (document.querySelector('.n-modal, .n-dialog')) return;
     // Backspace = 界面上的「返回」: 正在看某个文件时退回目录列表(不进上一级, 那是 ↑ 按钮的事)
     if (event.key === 'Backspace' && opened.value && !editorVisible.value) {
       event.preventDefault();
