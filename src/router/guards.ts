@@ -8,6 +8,7 @@ import { tr } from '@/locales';
 import type { RouteRecordRaw } from 'vue-router';
 import { isNavigationFailure, Router } from 'vue-router';
 import { RedirectName } from './constant';
+import type { CurrentUser } from '@/api/auth';
 
 const LOGIN_PATH = PageEnum.BASE_LOGIN;
 
@@ -55,7 +56,27 @@ export function createRouterGuards(router: Router) {
       return;
     }
 
-    const userInfo = await userStore.getInfo();
+    /**
+     * 拉当前用户。后端没起 / 网关 502 时这一步会抛错；
+     * 早先这里没人接，守卫 reject → vue-router 中止导航 → 首次进入就是白屏
+     * （地址栏还停在 /files，页面上什么都没有）。所以必须分两种情况收尾：
+     *  - 令牌还在：是"连不上服务"，不是"会话失效"。不清登录态（后端恢复后还能继续用），
+     *    送到登录页并用 query.reason=offline 让登录页给出原因。
+     *  - 令牌已被 401 拦截器清掉：它会自己弹倒计时，这里直接回登录页即可。
+     */
+    let userInfo: CurrentUser;
+    try {
+      userInfo = await userStore.getInfo();
+    } catch {
+      const latestToken = storage.get(ACCESS_TOKEN) || sessionStore.get(ACCESS_TOKEN);
+      next({
+        path: LOGIN_PATH,
+        replace: true,
+        query: latestToken ? { redirect: to.fullPath, reason: 'offline' } : undefined,
+      });
+      Loading && Loading.finish();
+      return;
+    }
 
     const routes = await asyncRouteStore.generateRoutes(userInfo);
 

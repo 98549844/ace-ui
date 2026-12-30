@@ -311,7 +311,13 @@
   const persistRememberMe = (checked: boolean) => {
     storage.set(REMEMBER_KEY, checked, null);
   };
-  const errorMsg = ref('');
+  // 路由守卫在后端连不上时会带 reason=offline 过来：这时的失败原因不是账号密码，
+  // 先把真正的原因显示出来，别让用户拿着正确的密码反复试
+  const errorMsg = ref(
+    route.query?.reason === 'offline'
+      ? '无法连接服务器：后端未启动或已断开。请先把后端跑起来，再刷新本页登录。'
+      : ''
+  );
   // 对应旧页的 loginTheme(Dark / Blur / Light)。默认 none = 旧页初始态：背景图原样显示
   const themeMode = ref<'none' | 'dark' | 'blur' | 'light'>('none');
 
