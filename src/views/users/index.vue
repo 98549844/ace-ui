@@ -46,12 +46,12 @@
               <th>Status</th>
               <th>Roles</th>
               <th>Region</th>
-              <th>
+              <th class="col-time">
                 <i class="ace-fa bigger-110">&#xf017;</i>
                 Login Time
               </th>
-              <th>Expire Date</th>
-              <th>Operation</th>
+              <th class="col-time">Expire Date</th>
+              <th class="col-actions">Operation</th>
             </tr>
           </thead>
 
@@ -121,9 +121,9 @@
 
                 <td>{{ (u.roleCodes || []).join(', ') }}</td>
                 <td>{{ u.region }}</td>
-                <td>{{ u.loginDateTime }}</td>
+                <td class="col-time">{{ u.loginDateTime }}</td>
 
-                <td>
+                <td class="col-time">
                   <n-popover
                     v-if="canEditExpire(u)"
                     raw
@@ -149,7 +149,7 @@
                   <span v-else>{{ u.expireDate }}</span>
                 </td>
 
-                <td>
+                <td class="col-actions">
                   <div class="btn-group">
                     <button type="button" class="btn btn-xs btn-success">
                       <i class="ace-fa bigger-120">&#xf00c;</i>
@@ -496,9 +496,32 @@
       users.value = data.users || [];
       limitSelect.value = isAll.value ? 0 : limit.value;
       expandedIds.value = [];
+      // 列表接口只给用户本身、不带每行的角色组，Roles 列会是空白；
+      // 这里按 userId 补齐（不阻塞列表先渲染）
+      void hydrateRoleCodes(users.value);
     } finally {
       loading.value = false;
     }
+  }
+
+  /**
+   * 补齐每行的角色组：/rest/users/page/list 的 roleCodes 恒为空，
+   * 真源要按 userId 取。已缓存过的直接用，其余并发请求，失败按空角色处理（不打断列表）。
+   */
+  async function hydrateRoleCodes(rows: UserRow[]) {
+    if (!rows.length) {
+      return;
+    }
+    await Promise.allSettled(
+      rows.map(async (u) => {
+        const cached = userRoles.value[u.userId];
+        const codes = cached ?? ((await getUserRoleCodes(u.userId).catch(() => [])) as string[]);
+        u.roleCodes = codes;
+        if (!cached) {
+          userRoles.value = { ...userRoles.value, [u.userId]: codes };
+        }
+      })
+    );
   }
 
   function countTokens(text: string) {
@@ -920,6 +943,20 @@
       .detail-col {
         width: 48px;
         text-align: center;
+      }
+
+      /* 时间列按"整列最长内容"定宽：nowrap 让单元格不折断，width:1% 让浏览器把这列收到
+         恰好容纳最长的那一条，auto 布局下同列所有行宽度一致，不会出现某行三行、某行一行的错位 */
+      .col-time {
+        width: 1%;
+        white-space: nowrap;
+      }
+
+      /* 操作列同理：按钮组不换行，宽度收到"整列最宽的按钮组"（权限不同按钮数不同，
+         有删除按钮的行会多一颗），所有行仍是同一列宽，右侧不会参差不齐 */
+      .col-actions {
+        width: 1%;
+        white-space: nowrap;
       }
 
       .text-muted {
