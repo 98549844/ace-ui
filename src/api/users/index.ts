@@ -19,7 +19,7 @@ export interface UserRow {
   mobile?: string;
   gender?: string;
   remark?: string;
-  roleGroup?: string;
+  roleCodes?: string[];
   age?: number;
   dateOfBirth?: string;
   loginDateTime?: string;
@@ -37,7 +37,7 @@ export interface CurrentUserItem {
   userId: number | null;
   userAccount: string;
   username: string;
-  roleGroup: string;
+  roleCodes: string[];
 }
 
 export interface UsersPageResult {
@@ -81,7 +81,7 @@ export function updateUserExpire(userId: number, newDateTime: string) {
 
 /** 替换角色组：后端约定 body 是 [userId, roleCode, roleCode...]，空则挂 DISABLE */
 export function updateUserRoles(userId: number, roleCodes: string[]) {
-  return Alova.Post<{ userId: number; roleGroup: string }>('/rest/users/page/roles', [
+  return Alova.Post<{ userId: number; roleCodes: string[] }>('/rest/users/page/roles', [
     String(userId),
     ...roleCodes,
   ]);

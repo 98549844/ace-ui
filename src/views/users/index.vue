@@ -119,7 +119,7 @@
                   </span>
                 </td>
 
-                <td>{{ u.roleGroup }}</td>
+                <td>{{ (u.roleCodes || []).join(', ') }}</td>
                 <td>{{ u.region }}</td>
                 <td>{{ u.loginDateTime }}</td>
 
@@ -250,7 +250,7 @@
                         </div>
                         <div class="profile-info-row">
                           <div class="profile-info-name">About Me</div>
-                          <div class="profile-info-value">{{ u.roleGroup }}</div>
+                          <div class="profile-info-value">{{ (u.roleCodes || []).join(', ') }}</div>
                         </div>
                       </div>
                     </div>
@@ -394,7 +394,7 @@
 
   const users = ref<UserRow[]>([]);
   const roles = ref<RoleItem[]>([]);
-  const currentUser = ref({ userId: null as number | null, userAccount: '', username: '', roleGroup: '' });
+  const currentUser = ref({ userId: null as number | null, userAccount: '', username: '', roleCodes: [] as string[] });
 
   const page = ref(0);
   const limit = ref(50);
@@ -417,11 +417,10 @@
   ];
 
   /**
-   * 级别判定统一走 authLevel（与后端 UserRoleLevel 一致），不要再用 /ADMIN/.test(roleGroup)：
+   * 级别判定统一走 authLevel（与后端 UserRoleLevel 一致），不要再用 /ADMIN/.test(roleCodes)：
    * 子串匹配会误判 "SUPER_ADMIN"，也会漏掉 SYSTEM。
-   * currentUser 里只有 roleGroup 这个逗号派生串，没有 roles 数组。
    */
-  const myLevel = computed(() => levelOfRoles(String(currentUser.value.roleGroup || '').split(',')));
+  const myLevel = computed(() => levelOfRoles(currentUser.value.roleCodes || []));
   /** MANAGER 及以上：能看列表、能停用比自己低级的账号 */
   const isManager = computed(() => myLevel.value >= ROLE_LEVEL.MANAGER);
   /** ADMIN 及以上：能改角色、删账号、改过期时间 */
@@ -492,7 +491,7 @@
       totalPages.value = data.totalPages;
       isAll.value = !!data.isAll;
       keyword.value = data.keyword || '';
-      currentUser.value = data.currentUser || { userId: null, userAccount: '', username: '', roleGroup: '' };
+      currentUser.value = data.currentUser || { userId: null, userAccount: '', username: '', roleCodes: [] };
       roles.value = data.roles || [];
       users.value = data.users || [];
       limitSelect.value = isAll.value ? 0 : limit.value;
@@ -614,11 +613,11 @@
     try {
       const res = await updateUserRoles(u.userId, codes);
       if (!codes.length) {
-        u.roleGroup = 'DISABLE';
+        u.roleCodes = ['DISABLE'];
       } else {
         const display = codes.join('  ');
         alertDialog('用户组更新', `用户组已更新为: ${display}`);
-        u.roleGroup = res?.roleGroup || display;
+        u.roleCodes = res?.roleCodes?.length ? res.roleCodes : codes;
       }
       userRoles.value = { ...userRoles.value, [u.userId]: [...codes] };
     } catch (e) {
@@ -641,7 +640,7 @@
   }
 
   function roleLevelOf(u: UserRow) {
-    return levelOfRoles(String(u.roleGroup || '').split(','));
+    return levelOfRoles(u.roleCodes || []);
   }
 
   /** 过期时间只有 ADMIN 能改（后端 /rest/users/page/expire 也是 ADMIN） */

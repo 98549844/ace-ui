@@ -186,7 +186,7 @@
                 </div>
                 <div class="profile-info-row">
                   <div class="profile-info-name">About Me</div>
-                  <div class="profile-info-value">{{ user?.roleGroup }}</div>
+                  <div class="profile-info-value">{{ (user?.roleCodes || []).join(', ') }}</div>
                 </div>
               </div>
 

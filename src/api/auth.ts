@@ -32,8 +32,6 @@ export interface CurrentUser {
   region?: string;
   remark?: string;
   gender?: string;
-  /** 角色组，如 "[ADMIN]" */
-  roleGroup?: string;
   /** 头像地址，可能为空串 */
   avatar: string;
   desc?: string;
