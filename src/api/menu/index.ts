@@ -29,6 +29,8 @@ export interface MenuSyncNode {
   name?: string;
   /** 父菜单的 key；顶级菜单为 null */
   parentKey?: string | null;
+  /** 前端 meta.sort，后端 ×10 存进 sort 列，让树与侧边栏同序 */
+  sort?: number;
 }
 
 /** 菜单管理树（含 parentId / visible / sort，按 sort 排同级） */

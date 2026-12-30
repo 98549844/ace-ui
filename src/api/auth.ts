@@ -37,6 +37,8 @@ export interface CurrentUser {
   desc?: string;
   roles: string[];
   permissions: PermissionItem[];
+  /** menu 表里 visible=hidden 的菜单 key，前端据此把菜单和容器组从侧边栏剔除 */
+  hiddenMenus?: string[];
   /** 仅登录接口返回，currentUserInfo 不带 */
   token?: string;
   preUri?: string;

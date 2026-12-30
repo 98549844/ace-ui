@@ -6,6 +6,7 @@ import { asyncRoutes, constantRouter } from '@/router/index';
 import nextDocRoutes from '@/router/modules/nextdoc';
 import { generateDynamicRoutes } from '@/router/generator';
 import { useProjectSetting } from '@/hooks/setting/useProjectSetting';
+import { analyzeMenus } from '@/utils/menuKey';
 
 interface TreeHelperConfig {
   id: string;
@@ -111,7 +112,17 @@ export const useAsyncRouteStore = defineStore({
     async generateRoutes(data) {
       let accessedRouters;
       const permissionsList = data.permissions ?? [];
+      // 可见性的第二道闸：menu 表里 visible=hidden 的 key。
+      // permissions 只能删「声明了 permission 的页面」，AI / NextDoc 这类不声明权限的菜单、
+      // 以及 dashboard 这种纯容器组只能靠这份名单剔除，按 route name 反查菜单 key。
+      const hiddenMenus = new Set<string>(data.hiddenMenus ?? []);
+      const { routeKey } = analyzeMenus(asyncRoutes as any[]);
+      const hiddenRoute = (route) => {
+        const key = route?.name ? routeKey.get(route.name) : undefined;
+        return !!key && hiddenMenus.has(key);
+      };
       const routeFilter = (route) => {
+        if (hiddenRoute(route)) return false;
         const { meta } = route;
         const { permissions } = meta || {};
         if (!permissions) return true;

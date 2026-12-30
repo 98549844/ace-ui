@@ -52,6 +52,13 @@ export const useUserStore = defineStore({
     getRoles(): string[] {
       return this.roles;
     },
+    /**
+     * 侧边栏不可见的菜单 key（menu 表 visible=hidden，含容器组的 route name）。
+     * 登录载荷里带过来的，页面刷新后从 localStorage 里的 info 也能读到。
+     */
+    getHiddenMenus(): string[] {
+      return this.info?.hiddenMenus || [];
+    },
     getUserInfo(): UserInfoType {
       return this.info;
     },

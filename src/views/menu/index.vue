@@ -72,10 +72,10 @@
                 <n-tag
                   v-if="!knownMenuKeys.has(selectedRow.menu)"
                   size="small"
-                  type="warning"
+                  type="error"
                   :bordered="false"
                 >
-                  前端未注册
+                  not exist
                 </n-tag>
               </n-space>
             </n-form-item>
@@ -167,6 +167,7 @@
   import type { TreeOption } from 'naive-ui';
   import { tr } from '@/locales';
   import { asyncRoutes } from '@/router/index';
+  import { analyzeMenus, type MenuKeyNode } from '@/utils/menuKey';
   import {
     createMenu,
     deleteMenu,
@@ -186,48 +187,29 @@
 
   /* ---------------- 前端已注册菜单的目录 ---------------- */
 
-  interface MenuMeta {
+  interface MenuNode extends MenuKeyNode {
+    /** 翻译后的标题 */
     title: string;
-    /** 父菜单的 permission key，顶级为 null */
-    parentKey: string | null;
   }
 
   /**
-   * permission key -> 中文标题 + 父级。
-   * <p>
-   * menu 表存的就是前端 meta.permissions 的第一个 key（users / roles / menu / files …），
-   * 后端按同一 key 剔除登录载荷里的权限，所以前后端必须用这一套 key，不能换成 route name。
-   * 目录从静态 asyncRoutes 收集，被隐藏的菜单标题也在这里找得到。
+   * 按侧边栏的真实版式收集菜单节点（父级先于子级）。
+   * 规则 ①②③ 见 utils/menuKey.ts —— 那张表也是侧边栏过滤用的同一份映射。
    */
+  const menuNodes = computed<MenuNode[]>(() =>
+    analyzeMenus(asyncRoutes as any[]).nodes.map((node) => ({
+      ...node,
+      title: tr(node.titleKey) || node.key,
+    }))
+  );
+
   const menuCatalog = computed(() => {
-    const catalog = new Map<string, MenuMeta>();
-    const walk = (list: any[], parentKey: string | null) => {
-      (list || []).forEach((route: any) => {
-        if (!route?.name) return;
-        const key = permissionKeyOf(route);
-        let childParent = parentKey;
-        // 同一个 key 只建一个菜单节点：users 组与它的默认子页 users_list 共用一个 key
-        if (key && !route.meta?.hidden && !catalog.has(key)) {
-          catalog.set(key, { title: routeTitle(route) || key, parentKey });
-          childParent = key;
-        }
-        walk(route.children || [], childParent);
-      });
-    };
-    walk(asyncRoutes as any[], null);
+    const catalog = new Map<string, MenuNode>();
+    menuNodes.value.forEach((node) => catalog.set(node.key, node));
     return catalog;
   });
 
   const knownMenuKeys = computed(() => new Set(menuCatalog.value.keys()));
-
-  function permissionKeyOf(route: any): string {
-    const perms = route?.meta?.permissions;
-    return Array.isArray(perms) && perms.length ? perms[0] : '';
-  }
-
-  function routeTitle(route: any): string {
-    return tr(route?.meta?.title) || route?.name || '';
-  }
 
   function displayName(key: string) {
     return menuCatalog.value.get(key)?.title || key;
@@ -242,8 +224,11 @@
   const selectedKeys = ref<number[]>([]);
   const selectedRow = ref<MenuRow | null>(null);
 
-  /** 内置菜单：隐藏/删除会把自己锁在外面，前后端都拒绝 */
-  const BUILTIN_KEYS = new Set(['users', 'roles', 'menu']);
+  /**
+   * 内置菜单（route name）：隐藏或删除任意一项都会把自己锁在门外，前后端都拒绝。
+   * 覆盖到「用户管理」整组 —— 用户列表 / 角色列表 / 权限列表 / 菜单管理。
+   */
+  const BUILTIN_KEYS = new Set(['users', 'users_list', 'roles_list', 'permissions_list', 'menu_list']);
   const builtinSelected = computed(
     () => !!selectedRow.value && BUILTIN_KEYS.has(selectedRow.value.menu)
   );
@@ -287,7 +272,7 @@
     if (!knownMenuKeys.value.has(row.menu)) {
       tags.push(
         h(NTag, { size: 'small', type: 'error', bordered: false, key: 'orphan' }, {
-          default: () => '未注册',
+          default: () => 'not exist',
         })
       );
     }
@@ -375,11 +360,15 @@
     if (!selectedRow.value) return;
     const row = selectedRow.value;
     const count = childCount.value;
+    const orphan = !knownMenuKeys.value.has(row.menu);
+    const target = count
+      ? `「${displayName(row.menu)}」及其 ${count} 个子菜单`
+      : `「${displayName(row.menu)}」`;
     dialog.warning({
-      title: '删除菜单',
-      content: count
-        ? `确定删除「${displayName(row.menu)}」及其 ${count} 个子菜单吗？`
-        : `确定删除「${displayName(row.menu)}」吗？`,
+      title: orphan ? '删除 not exist 行' : '删除菜单',
+      content: orphan
+        ? `前端已没有 ${row.menu} 这条路由，这行只是库里的残留数据。确定删除${target}吗？`
+        : `确定删除${target}吗？`,
       positiveText: '确定删除',
       negativeText: '取消',
       onPositiveClick: async () => {
@@ -432,23 +421,14 @@
 
   /* ---------------- 数据加载 ---------------- */
 
-  /** 把 asyncRoutes 里注册的菜单上报，父级先于子级（后端按 parentKey 找父行） */
-  function syncPayload() {
-    const nodes: MenuSyncNode[] = [];
-    const walk = (list: any[], parentKey: string | null) => {
-      (list || []).forEach((route: any) => {
-        if (!route?.name) return;
-        const key = permissionKeyOf(route);
-        let childParent = parentKey;
-        if (key && !route.meta?.hidden && !nodes.some((node) => node.key === key)) {
-          nodes.push({ key, name: routeTitle(route), parentKey });
-          childParent = key;
-        }
-        walk(route.children || [], childParent);
-      });
-    };
-    walk(asyncRoutes as any[], null);
-    return nodes;
+  /** 上报给后端的节点：父级先于子级（后端按 parentKey 找父行），sort 让表与侧边栏同序 */
+  function syncPayload(): MenuSyncNode[] {
+    return menuNodes.value.map((node) => ({
+      key: node.key,
+      name: node.title,
+      parentKey: node.parentKey,
+      sort: node.sort,
+    }));
   }
 
   async function loadTree(doSync = true) {
