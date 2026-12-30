@@ -36,10 +36,66 @@
         </div>
       </div>
 
+      <!-- 批量操作条：常驻，未勾选时整条只读（按钮灰掉但仍可见），勾选后转为可用 -->
+      <div class="batch-bar" :class="{ idle: !batchReady }">
+        <span class="batch-count">已选 <b>{{ selectedIds.length }}</b> 个账号</span>
+        <span class="batch-sep"></span>
+
+        <!-- 状态：三态开关。全 Enable 显示 YES、全 Disable 显示 NO、混合卡在中间，点一下统一切到目标状态 -->
+        <span class="batch-status">
+          <span class="batch-status-label">Status</span>
+          <span
+            class="ace-switch tri"
+            :class="{ off: batchStatus === 'off', mixed: batchStatus === 'mixed', idle: !batchReady }"
+            role="switch"
+            :aria-checked="batchReady && batchStatus === 'on'"
+            :aria-disabled="!batchReady"
+            :title="batchStatusTitle"
+            @click="toggleBatchStatus"
+          >
+            <span class="switch-yes">YES</span>
+            <span class="switch-no">NO</span>
+          </span>
+        </span>
+
+        <span class="batch-sep"></span>
+        <n-button size="small" secondary :disabled="!batchReady" title="批量修改角色组" @click="openBatchRoles">
+          Roles
+        </n-button>
+        <n-button size="small" secondary :disabled="!batchReady" title="批量修改到期时间" @click="openBatchExpire">
+          Expire Date
+        </n-button>
+        <n-button
+          size="small"
+          secondary
+          type="error"
+          :disabled="!batchReady"
+          title="批量删除选中账号"
+          @click="showBatchDelete = true"
+        >
+          <template #icon>
+            <n-icon :component="TrashOutline" />
+          </template>
+        </n-button>
+        <span class="batch-sep"></span>
+        <n-button size="small" quaternary :disabled="!batchReady" @click="clearSelection">清空选择</n-button>
+      </div>
+
       <div class="table-wrap">
         <table class="table table-bordered table-hover">
           <thead>
             <tr>
+              <th class="select-col">
+                <input
+                  type="checkbox"
+                  class="batch-check"
+                  :checked="allSelectableSelected"
+                  :indeterminate="someSelected"
+                  :disabled="!selectableUsers.length"
+                  title="全选可操作账号（同级或更高级不可选）"
+                  @change="onSelectAllChange"
+                />
+              </th>
               <th class="detail-col">Details</th>
               <th>Account</th>
               <th>User Name</th>
@@ -58,6 +114,16 @@
           <tbody>
             <template v-for="u in users" :key="u.userId">
               <tr>
+                <td class="select-col">
+                  <input
+                    type="checkbox"
+                    class="batch-check"
+                    :checked="selectedIds.includes(u.userId)"
+                    :disabled="!batchSelectable(u)"
+                    :title="batchSelectTitle(u)"
+                    @change="onRowSelectChange(u, $event)"
+                  />
+                </td>
                 <td class="center detail-col">
                   <a class="show-details-btn" href="#" @click.prevent="toggleDetails(u)">
                     <i class="ace-fa">
@@ -176,7 +242,7 @@
 
               <!-- 明细行：头像 + profile info + 角色组多选 -->
               <tr v-if="isExpanded(u.userId)" class="detail-row open">
-                <td colspan="9">
+                <td colspan="10">
                   <div class="table-detail">
                     <div class="detail-avatar-col">
                       <div class="avatar-box">
@@ -368,6 +434,66 @@
           </div>
         </template>
       </n-modal>
+
+      <!-- 批量改角色 -->
+      <n-modal v-model:show="showBatchRoles" preset="card" class="ace-dialog" style="width: 460px" title="批量修改角色组">
+        <div class="ace-dialog-body">
+          <p class="batch-hint">将对已选的 {{ selectedIds.length }} 个账号设置同一组角色（原有角色会被替换）；必须至少选择一个。</p>
+          <div class="batch-role-list">
+            <label v-for="r in roles" :key="r.roleCode" class="batch-role-item" :class="{ 'is-disabled': !canGrantCode(r.roleCode) }">
+              <input
+                type="checkbox"
+                class="batch-check"
+                :checked="batchRoleCodes.includes(r.roleCode)"
+                :disabled="!canGrantCode(r.roleCode)"
+                @change="toggleBatchRoleCode(r.roleCode)"
+              />
+              <span class="batch-role-name">{{ r.roleCode }}</span>
+              <span v-if="!canGrantCode(r.roleCode)" class="batch-role-lock">高于本人级别，不可授出</span>
+            </label>
+          </div>
+          <p v-if="batchRolesError" class="batch-hint warn">{{ batchRolesError }}</p>
+        </div>
+        <template #footer>
+          <div class="ace-dialog-actions">
+            <n-button :disabled="batchBusy" @click="showBatchRoles = false">Cancel</n-button>
+            <n-button type="primary" :loading="batchBusy" @click="doBatchRoles">OK</n-button>
+          </div>
+        </template>
+      </n-modal>
+
+      <!-- 批量改过期时间 -->
+      <n-modal v-model:show="showBatchExpire" preset="card" class="ace-dialog" style="width: 430px" title="批量修改到期时间">
+        <div class="ace-dialog-body">
+          <p class="batch-hint">将对已选的 {{ selectedIds.length }} 个账号设置同一个到期日期。</p>
+          <n-date-picker
+            v-model:formatted-value="batchExpireDraft"
+            type="date"
+            value-format="yyyy-MM-dd"
+            :actions="['confirm']"
+            style="width: 100%"
+          />
+        </div>
+        <template #footer>
+          <div class="ace-dialog-actions">
+            <n-button :disabled="batchBusy" @click="showBatchExpire = false">Cancel</n-button>
+            <n-button type="primary" :loading="batchBusy" @click="doBatchExpire">OK</n-button>
+          </div>
+        </template>
+      </n-modal>
+
+      <!-- 批量删除 -->
+      <n-modal v-model:show="showBatchDelete" preset="card" class="ace-dialog" style="width: 430px" title="批量删除账号">
+        <div class="ace-dialog-body">
+          确定删除已选的 {{ selectedIds.length }} 个账号吗？该操作不可恢复。
+        </div>
+        <template #footer>
+          <div class="ace-dialog-actions">
+            <n-button :disabled="batchBusy" @click="showBatchDelete = false">Cancel</n-button>
+            <n-button type="primary" :loading="batchBusy" @click="doBatchDelete">OK</n-button>
+          </div>
+        </template>
+      </n-modal>
     </div>
   </n-config-provider>
 </template>
@@ -387,6 +513,7 @@
   } from '@/api/users';
   import { aceDialogTheme } from '@/theme/ace';
   import { ROLE_LEVEL, levelOfRoles } from '@/utils/authLevel';
+  import { TrashOutline } from '@vicons/ionicons5';
 
   defineOptions({ name: 'UsersListPage' });
 
@@ -394,6 +521,8 @@
 
   const users = ref<UserRow[]>([]);
   const roles = ref<RoleItem[]>([]);
+  /** 每行角色组是否补齐（批量勾选的权限判定依赖它，没补齐前一律不给勾） */
+  const rolesLoaded = ref(false);
   const currentUser = ref({ userId: null as number | null, userAccount: '', username: '', roleCodes: [] as string[] });
 
   const page = ref(0);
@@ -496,6 +625,8 @@
       users.value = data.users || [];
       limitSelect.value = isAll.value ? 0 : limit.value;
       expandedIds.value = [];
+      selectedIds.value = [];
+      rolesLoaded.value = false;
       // 列表接口只给用户本身、不带每行的角色组，Roles 列会是空白；
       // 这里按 userId 补齐（不阻塞列表先渲染）
       void hydrateRoleCodes(users.value);
@@ -507,21 +638,27 @@
   /**
    * 补齐每行的角色组：/rest/users/page/list 的 roleCodes 恒为空，
    * 真源要按 userId 取。已缓存过的直接用，其余并发请求，失败按空角色处理（不打断列表）。
+   * 补齐完才放批量勾选（否则空 roleCodes 会被当成最低级别，同级账号会被误判成可操作）。
    */
   async function hydrateRoleCodes(rows: UserRow[]) {
     if (!rows.length) {
+      rolesLoaded.value = true;
       return;
     }
-    await Promise.allSettled(
-      rows.map(async (u) => {
-        const cached = userRoles.value[u.userId];
-        const codes = cached ?? ((await getUserRoleCodes(u.userId).catch(() => [])) as string[]);
-        u.roleCodes = codes;
-        if (!cached) {
-          userRoles.value = { ...userRoles.value, [u.userId]: codes };
-        }
-      })
-    );
+    try {
+      await Promise.allSettled(
+        rows.map(async (u) => {
+          const cached = userRoles.value[u.userId];
+          const codes = cached ?? ((await getUserRoleCodes(u.userId).catch(() => [])) as string[]);
+          u.roleCodes = codes;
+          if (!cached) {
+            userRoles.value = { ...userRoles.value, [u.userId]: codes };
+          }
+        })
+      );
+    } finally {
+      rolesLoaded.value = true;
+    }
   }
 
   function countTokens(text: string) {
@@ -666,14 +803,17 @@
     return levelOfRoles(u.roleCodes || []);
   }
 
-  /** 过期时间只有 ADMIN 能改（后端 /rest/users/page/expire 也是 ADMIN） */
+  /**
+   * 过期时间只有 ADMIN 能改（后端 /rest/users/page/expire 也是 ADMIN），
+   * 且只能改比自己级别低的账号：同级/更高级（含自己）连入口都不显示。
+   */
   function canEditExpire(u: UserRow) {
-    return isAdmin.value;
+    return rolesLoaded.value && isAdmin.value && !isSelf(u) && roleLevelOf(u) < myLevel.value;
   }
 
+  /** 删除同口径：ADMIN 且目标级别严格低于自己，同级/更高级连删除图标都不渲染 */
   function canDelete(u: UserRow) {
-    const me = currentUser.value;
-    return !!me.userAccount && u.userAccount !== me.userAccount && isAdmin.value;
+    return rolesLoaded.value && isAdmin.value && !isSelf(u) && roleLevelOf(u) < myLevel.value;
   }
 
   async function onToggleEnabled(u: UserRow) {
@@ -713,7 +853,255 @@
     }
   }
 
+  /* ---------------- 批量选择 / 批量操作 ---------------- */
+
+  const selectedIds = ref<number[]>([]);
+  const batchBusy = ref(false);
+  const showBatchRoles = ref(false);
+  const batchRoleCodes = ref<string[]>([]);
+  /** 角色弹窗内的校验提示（点 OK 时一个角色都没勾就在这里报） */
+  const batchRolesError = ref('');
+  const showBatchExpire = ref(false);
+  const batchExpireDraft = ref<string | null>(null);
+  const showBatchDelete = ref(false);
+
+  /**
+   * 能不能勾：不是自己，且级别严格低于我。
+   * 同级/更高级一律锁死 —— 否则会出现两个 MANAGER 互相停用、把对方权限拿掉。
+   * 另外角色组是列表加载后异步补的，补齐前 roleCodes 为空会被误判成「级别 0」，
+   * 所以 rolesLoaded 为 false 时统一不可勾。
+   */
+  function batchSelectable(u: UserRow) {
+    if (!rolesLoaded.value || !currentUser.value.userId) return false;
+    if (isSelf(u)) return false;
+    return roleLevelOf(u) < myLevel.value;
+  }
+
+  function batchSelectTitle(u: UserRow) {
+    if (!rolesLoaded.value) return '角色组加载中…';
+    if (isSelf(u)) return '不能选择自己';
+    if (roleLevelOf(u) >= myLevel.value) return '同级或更高级账号不可批量操作';
+    return '';
+  }
+
+  const selectedUsers = computed(() => users.value.filter((u) => selectedIds.value.includes(u.userId)));
+
+  /** 批量条是否可用：没勾选、或正在执行批量操作时整条处于只读态（按钮仍显示但灰掉） */
+  const batchReady = computed(() => selectedIds.value.length > 0 && !batchBusy.value);
+
+  const selectableUsers = computed(() => users.value.filter(batchSelectable));
+  const allSelectableSelected = computed(
+    () =>
+      selectableUsers.value.length > 0 &&
+      selectableUsers.value.every((u) => selectedIds.value.includes(u.userId))
+  );
+  const someSelected = computed(() => selectedIds.value.length > 0 && !allSelectableSelected.value);
+
+  function onRowSelectChange(u: UserRow, event: Event) {
+    if (!(event.target as HTMLInputElement).checked) {
+      selectedIds.value = selectedIds.value.filter((id) => id !== u.userId);
+      return;
+    }
+    if (!batchSelectable(u)) return;
+    if (!selectedIds.value.includes(u.userId)) selectedIds.value = [...selectedIds.value, u.userId];
+  }
+
+  function onSelectAllChange(event: Event) {
+    selectedIds.value = (event.target as HTMLInputElement).checked
+      ? selectableUsers.value.map((u) => u.userId)
+      : [];
+  }
+
+  function clearSelection() {
+    selectedIds.value = [];
+  }
+
+  /* ---------------- 批量状态三态开关 ---------------- */
+
+  /** on = 全部 Enable、off = 全部 Disable、mixed = 混合（开关卡在中间） */
+  const batchStatus = computed<'on' | 'off' | 'mixed'>(() => {
+    const sel = selectedUsers.value;
+    if (!sel.length) return 'mixed';
+    const onCount = sel.filter((u) => u.enabled).length;
+    if (onCount === sel.length) return 'on';
+    if (onCount === 0) return 'off';
+    return 'mixed';
+  });
+
+  const batchStatusTitle = computed(() => {
+    const sel = selectedUsers.value;
+    if (!sel.length) return '未勾选账号：先勾选可操作账号，再统一改状态';
+    const onCount = sel.filter((u) => u.enabled).length;
+    if (onCount === sel.length) return `已选账号全部 Enable，点击统一停用`;
+    if (onCount === 0) return `已选账号全部 Disable，点击统一启用`;
+    return `混合状态：${onCount} 个 Enable、${sel.length - onCount} 个 Disable；点击统一切为 Enable`;
+  });
+
+  /** 混合态先归一为 Enable（点一次就到确定性状态），之后在 YES/NO 之间切换 */
+  function toggleBatchStatus() {
+    if (!batchReady.value) return;
+    void batchSetEnabled(batchStatus.value !== 'on');
+  }
+
+  /** 批量结果统一口径：成功报数，失败列账号，不静默吞掉 */
+  function reportBatch(label: string, okCount: number, fails: string[]) {
+    alertDialog(
+      `${label}结果`,
+      fails.length ? `成功 ${okCount} 个，失败 ${fails.length} 个：${fails.join(', ')}` : `成功 ${okCount} 个`
+    );
+  }
+
+  /**
+   * 批量启用/停用：后端是 toggle（切换），所以只对「当前状态与目标相反」的账号发请求，
+   * 否则会把已经处于目标状态的账号切反。
+   */
+  async function batchSetEnabled(enable: boolean) {
+    if (!isManager.value) {
+      alertDialog('用户权限不足', '只有 MANAGER 及以上可以启用/停用账号');
+      return;
+    }
+    const targets = selectedUsers.value.filter((u) => (enable ? !u.enabled : u.enabled));
+    if (!targets.length) {
+      alertDialog('无需修改', `已选账号都已经是「${enable ? '启用' : '停用'}」状态`);
+      return;
+    }
+    batchBusy.value = true;
+    try {
+      const results = await Promise.allSettled(targets.map((u) => toggleUserEnabled(u.userId)));
+      let ok = 0;
+      const fails: string[] = [];
+      results.forEach((r, i) => {
+        const u = targets[i];
+        if (r.status === 'fulfilled' && r.value) {
+          u.enabled = !!r.value.enabled;
+          ok++;
+        } else {
+          fails.push(u.userAccount);
+        }
+      });
+      reportBatch(enable ? '批量启用' : '批量停用', ok, fails);
+    } finally {
+      batchBusy.value = false;
+    }
+  }
+
+  function openBatchRoles() {
+    if (!isManager.value) {
+      alertDialog('用户权限不足', '只有 MANAGER 及以上可以修改角色组');
+      return;
+    }
+    batchRoleCodes.value = [];
+    batchRolesError.value = '';
+    showBatchRoles.value = true;
+  }
+
+  function toggleBatchRoleCode(code: string) {
+    const cur = batchRoleCodes.value;
+    if (!cur.includes(code) && !canGrantCode(code)) return;
+    batchRoleCodes.value = cur.includes(code) ? cur.filter((c) => c !== code) : [...cur, code];
+    if (batchRoleCodes.value.length) batchRolesError.value = '';
+  }
+
+  async function doBatchRoles() {
+    const codes = [...batchRoleCodes.value];
+    // 必须明确选一组角色：空选择不再当作「置 DISABLE」，由用户自己决定降权
+    if (!codes.length) {
+      batchRolesError.value = '必须至少选择一个角色组，再点 OK。';
+      return;
+    }
+    // 同一份角色组授给多个账号：先整体校验，避免一部分成功一部分失败
+    const tooHigh = codes.filter((c) => !canGrantCode(c));
+    if (tooHigh.length) {
+      alertDialog('用户权限不足', `无法授出比自己级别更高的角色：${tooHigh.join(', ')}`);
+      return;
+    }
+    const targets = [...selectedUsers.value];
+    if (!targets.length) return;
+    batchBusy.value = true;
+    try {
+      const results = await Promise.allSettled(targets.map((u) => updateUserRoles(u.userId, codes)));
+      let ok = 0;
+      const fails: string[] = [];
+      results.forEach((r, i) => {
+        const u = targets[i];
+        if (r.status === 'fulfilled') {
+          u.roleCodes = [...codes];
+          userRoles.value = { ...userRoles.value, [u.userId]: [...codes] };
+          selectedRoles.value = { ...selectedRoles.value, [u.userId]: [...codes] };
+          ok++;
+        } else {
+          fails.push(u.userAccount);
+        }
+      });
+      showBatchRoles.value = false;
+      reportBatch('批量改角色', ok, fails);
+    } finally {
+      batchBusy.value = false;
+    }
+  }
+
+  function openBatchExpire() {
+    if (!isAdmin.value) {
+      alertDialog('用户权限不足', '只有 ADMIN 可以修改到期时间');
+      return;
+    }
+    batchExpireDraft.value = null;
+    showBatchExpire.value = true;
+  }
+
+  async function doBatchExpire() {
+    const value = batchExpireDraft.value;
+    if (!value) return;
+    const targets = [...selectedUsers.value];
+    batchBusy.value = true;
+    try {
+      const results = await Promise.allSettled(targets.map((u) => updateUserExpire(u.userId, value)));
+      let ok = 0;
+      const fails: string[] = [];
+      results.forEach((r, i) => {
+        const u = targets[i];
+        if (r.status === 'fulfilled') {
+          u.expireDate = value;
+          ok++;
+        } else {
+          fails.push(u.userAccount);
+        }
+      });
+      showBatchExpire.value = false;
+      reportBatch('批量改过期时间', ok, fails);
+    } finally {
+      batchBusy.value = false;
+    }
+  }
+
+  async function doBatchDelete() {
+    if (!isAdmin.value) {
+      alertDialog('用户权限不足', '用户不是ADMIN, 没有权限删除用户');
+      return;
+    }
+    const targets = [...selectedUsers.value];
+    batchBusy.value = true;
+    try {
+      const results = await Promise.allSettled(targets.map((u) => deleteUser(u.userId)));
+      const okIds: number[] = [];
+      const fails: string[] = [];
+      results.forEach((r, i) => {
+        const u = targets[i];
+        if (r.status === 'fulfilled') okIds.push(u.userId);
+        else fails.push(u.userAccount);
+      });
+      users.value = users.value.filter((u) => !okIds.includes(u.userId));
+      expandedIds.value = expandedIds.value.filter((id) => !okIds.includes(id));
+      selectedIds.value = [];
+      showBatchDelete.value = false;
+      reportBatch('批量删除', okIds.length, fails);
+    } finally {
+      batchBusy.value = false;
+    }
+  }
+
   /* ---------------- 显示名就地编辑 ---------------- */
+
 
   const edit = ref<{ key: string; userId: number; account: string; value: string; error: string } | null>(null);
 
@@ -798,6 +1186,88 @@
 </script>
 
 <style lang="less" scoped>
+  /* 批量操作的弹窗内容会被 n-modal teleport 到 body，不在 .ace-users 内，
+     所以这些规则写在顶层、以 .ace-dialog 作前缀，不能嵌在页面容器里 */
+  .ace-dialog {
+    .batch-hint {
+      margin: 0 0 10px;
+      font-size: 12px;
+      line-height: 1.6;
+      color: #6b6b6b;
+
+      &.warn {
+        margin: 10px 0 0;
+        color: #c0392b;
+      }
+    }
+
+    .batch-role-list {
+      max-height: 240px;
+      overflow-y: auto;
+      padding: 4px 8px;
+      border: 1px solid #e2e8ea;
+      border-radius: 4px;
+      background: #fbfdfe;
+    }
+
+    .batch-role-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 2px;
+      font-size: 13px;
+      cursor: pointer;
+
+      & + .batch-role-item {
+        border-top: 1px solid #f0f3f5;
+      }
+
+      &.is-disabled {
+        color: #999;
+        cursor: not-allowed;
+      }
+    }
+
+    .batch-role-name {
+      min-width: 76px;
+    }
+
+    .batch-role-lock {
+      margin-left: auto;
+      font-size: 11px;
+      color: #b98a00;
+    }
+
+    .batch-check {
+      width: 14px;
+      height: 14px;
+      margin: 0;
+      vertical-align: middle;
+      cursor: pointer;
+      accent-color: #4b9ccc;
+
+      &:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+    }
+  }
+
+  /* 表格内的多选 checkbox */
+  .ace-users .batch-check {
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    vertical-align: middle;
+    cursor: pointer;
+    accent-color: #4b9ccc;
+
+    &:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+  }
+
   /* 数值取自旧页 http://localhost:8088/ace/users/users.html 的 computed style */
   .ace-users {
     font-size: 13px;
@@ -894,6 +1364,93 @@
       }
     }
 
+    /* 批量操作条 */
+    .batch-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin: 0 0 10px;
+      padding: 7px 10px;
+      border: 1px solid #d7e6ee;
+      border-radius: 4px;
+      background: #f2f9fc;
+      font-size: 13px;
+      color: #393939;
+    }
+
+    /* 没勾选账号时整条只读：底色调淡，文字和控件不抢注意力，但结构仍可见 */
+    .batch-bar.idle {
+      border-color: #e6ebee;
+      background: #f8fafb;
+      color: #9aa5ac;
+    }
+
+    .batch-bar.idle .batch-count b {
+      color: #9aa5ac;
+    }
+
+    .batch-count b {
+      color: #1a7ab8;
+    }
+
+    .batch-sep {
+      width: 1px;
+      height: 18px;
+      background: #d7e6ee;
+    }
+
+    /* 批量条里的状态三态开关：与列表 Status 列同一套药丸外观，混合态钮停中间 */
+    .batch-status {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .batch-status-label {
+      font-size: 12px;
+      color: #6b6b6b;
+    }
+
+    .ace-switch.tri::before {
+      background: #468fcc;
+    }
+
+    .ace-switch.tri.off::before {
+      background: #9a9a9a;
+    }
+
+    .ace-switch.tri.mixed::before {
+      background: #aab8c2;
+    }
+
+    .ace-switch.tri.mixed::after {
+      right: 18px;
+      color: #7d8f9b;
+    }
+
+    /* 混合态两侧都藏着，钮停中间就表示「有开有关」 */
+    .ace-switch.tri.mixed .switch-yes,
+    .ace-switch.tri.mixed .switch-no {
+      visibility: hidden;
+    }
+
+    /* 只读态（没勾选）：开关变灰、钮停中间、不可点 */
+    .ace-switch.tri.idle {
+      cursor: not-allowed;
+    }
+
+    .ace-switch.tri.idle::before {
+      background: #dde3e7;
+    }
+
+    .ace-switch.tri.idle::after {
+      right: 18px;
+      background: #f4f6f8;
+      color: #b6c0c7;
+      box-shadow: none;
+    }
+
     /* 表格 */
     .table-wrap {
       overflow-x: auto;
@@ -943,6 +1500,15 @@
       .detail-col {
         width: 48px;
         text-align: center;
+      }
+
+      /* 多选列：只占 checkbox 宽度 */
+      .select-col {
+        width: 1%;
+        padding-right: 4px;
+        padding-left: 6px;
+        text-align: center;
+        white-space: nowrap;
       }
 
       /* 时间列按"整列最长内容"定宽：nowrap 让单元格不折断，width:1% 让浏览器把这列收到
