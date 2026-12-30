@@ -8,8 +8,29 @@ const md = new MarkdownIt({ html: true, linkify: true, breaks: false });
  * 旧页 markdown 里的图片地址是 /ace/image/get/{file}，受 HttpSession 保护，
  * SPA 里必须换成 /api/reports/image/{file} 才能显示。
  */
+/**
+ * 图片端点（/api/reports/image/**）现在要求登录态，但 `<img src>` 没法带 satoken 头，
+ * 所以统一走 `?token=<satoken>` 兜底；没有 token 时原样返回（未登录会被后端 401）。
+ */
+export function withToken(url: string): string {
+  if (url.includes('token=')) {
+    return url;
+  }
+  const token = getAuthToken();
+  if (!token) {
+    return url;
+  }
+  return `${url}${url.includes('?') ? '&' : '?'}token=${encodeURIComponent(token)}`;
+}
+
+/**
+ * 旧页 markdown 里的图片地址是 /ace/image/get/{file}，受 HttpSession 保护，
+ * SPA 里必须换成 /api/reports/image/{file} 才能显示（并补上 ?token=）。
+ */
 export function rewriteImageUrls(html: string): string {
-  return html.replace(/\/ace\/image\/get\//g, '/api/reports/image/');
+  return html
+    .replace(/\/ace\/image\/get\//g, '/api/reports/image/')
+    .replace(/(src=")(\/api\/reports\/image\/[^"?]+)(")/g, (_m: string, head: string, url: string, tail: string) => `${head}${withToken(url)}${tail}`);
 }
 
 export function renderMarkdown(source: string): string {
@@ -58,7 +79,7 @@ export async function mountReportEditor(
     path: '/editor-assets/lib/',
     imageUpload: true,
     imageFormats: ['jpg', 'jpeg', 'gif', 'png', 'bmp', 'webp', 'mp4'],
-    imageUploadURL: '/api/reports/upload',
+    imageUploadURL: withToken('/api/reports/upload'),
     onload(this: any) {
       const textarea = this.cm?.getTextArea?.();
       if (textarea) {
@@ -168,7 +189,7 @@ function keepPreviewImagesLoadable(host: HTMLElement) {
     host.querySelectorAll<HTMLImageElement>('img[src^="/ace/image/get/"]').forEach((img) => {
       const raw = img.getAttribute('src');
       if (raw) {
-        img.setAttribute('src', raw.replace('/ace/image/get/', '/api/reports/image/'));
+        img.setAttribute('src', withToken(raw.replace('/ace/image/get/', '/api/reports/image/')));
       }
     });
   };

@@ -271,7 +271,7 @@
   import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
   import { useRoute, useRouter } from 'vue-router';
   import { storage } from '@/utils/Storage';
-  import { useMessage } from 'naive-ui';
+  import { useDialog, useMessage } from 'naive-ui';
   import type { FormInst, FormRules, InputInst } from 'naive-ui';
   import {
     ArrowBackSharp,
@@ -297,6 +297,7 @@
   }
 
   const message = useMessage();
+  const dialog = useDialog();
   const router = useRouter();
   const route = useRoute();
   const userStore = useUserStore();
@@ -605,7 +606,19 @@
       router.replace(toPath);
     } catch (e: any) {
       // 后端把失败原因放在 RespResult.message（Account/Password incorrect 等），原样展示
-      errorMsg.value = e?.message || '登录失败，请重试';
+      const msg = e?.message || '登录失败，请重试';
+      // L0 禁用账号：后端返回 code=403 + "Account disabled: ..."，这里换成 dialog，
+      // 明确告诉用户"不是密码错，是被禁用，去找 IT"，避免他反复试密码
+      if (/account\s*disabled/i.test(msg)) {
+        dialog.error({
+          title: '账号已被禁用',
+          content: '该账号已被管理员禁用（DISABLE / L0），当前无法登录。请联系 IT 管理员解除后再试；如果这是误操作，也请让 IT 确认。',
+          positiveText: '我知道了',
+          maskClosable: false,
+        });
+        return;
+      }
+      errorMsg.value = msg;
       passwordRef.value?.focus();
     } finally {
       loading.value = false;
