@@ -27,7 +27,14 @@
         <!-- 旧页把登录失败的文案直接渲染在这个位置，这里改成内联提示条 -->
         <n-alert v-if="errorMsg" class="ace-login__alert" type="error" :bordered="false" closable
                  @close="errorMsg = ''">
-          {{ errorMsg }}
+          <div class="ace-login__alert-body">
+            <span>{{ errorMsg }}</span>
+            <!-- 只有"连不上后端"这条才需要重新探测：进页面时已经自动查过一次，后端后来起来了点这里即可 -->
+            <n-button v-if="offlineHint" text type="primary" size="tiny" class="ace-login__alert-retry"
+                      :loading="probeLoading" @click="refreshOfflineHint">
+              重新检查
+            </n-button>
+          </div>
         </n-alert>
 
         <n-form ref="formRef" :model="formInline" :rules="rules" :show-label="false" @keydown.enter.prevent="handleSubmit">
@@ -314,11 +321,40 @@
   };
   // 路由守卫在后端连不上时会带 reason=offline 过来：这时的失败原因不是账号密码，
   // 先把真正的原因显示出来，别让用户拿着正确的密码反复试
-  const errorMsg = ref(
-    route.query?.reason === 'offline'
-      ? '无法连接服务器：后端未启动或已断开。请先把后端跑起来，再刷新本页登录。'
-      : ''
-  );
+  // 注意 reason=offline 只是"上次那一跳失败"的遗留标记，URL 会一直带着它（刷新也还在）。
+  // 所以进页面必须实测一次后端，通了就把提示和 query 一起清掉，否则后端起来了页面还在喊没启动。
+  const offlineHint = ref(route.query?.reason === 'offline');
+  const probeLoading = ref(false);
+  const errorMsg = ref(offlineHint.value ? '无法连接服务器：后端未启动或已断开。请先把后端跑起来，再刷新本页登录。' : '');
+
+  /** /api 代理只要拿到响应就说明后端在（401/404 也是后端回的），只有 5xx / 网络错误才算没起 */
+  async function probeBackend(): Promise<boolean> {
+    try {
+      const res = await fetch('/api/currentUserInfo', {
+        headers: { Accept: 'application/json' },
+        signal: AbortSignal.timeout(8000),
+      });
+      return res.status < 500;
+    } catch {
+      return false;
+    }
+  }
+
+  async function refreshOfflineHint() {
+    if (!offlineHint.value || probeLoading.value) return;
+    probeLoading.value = true;
+    try {
+      if (!(await probeBackend())) return;
+      offlineHint.value = false;
+      errorMsg.value = '';
+      // 去掉一次性的 reason，保留 redirect，刷新后不会再误报
+      const rest = { ...route.query };
+      delete rest.reason;
+      router.replace({ path: route.path, query: rest });
+    } finally {
+      probeLoading.value = false;
+    }
+  }
   // 对应旧页的 loginTheme(Dark / Blur / Light)。默认 none = 旧页初始态：背景图原样显示
   const themeMode = ref<'none' | 'dark' | 'blur' | 'light'>('none');
 
@@ -627,6 +663,8 @@
 
   onMounted(() => {
     usernameRef.value?.focus();
+    // reason=offline 可能是几分钟前的旧状态，进页面先实测一次
+    refreshOfflineHint();
   });
 
   // 离开登录页时停掉微信轮询，避免定时器泄漏
@@ -792,6 +830,19 @@
 
     &__alert {
       margin-bottom: 12px;
+    }
+
+    /* 提示文案 + 重新检查按钮同一行，按钮不换行 */
+    &__alert-body {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    &__alert-retry {
+      flex: 0 0 auto;
+      white-space: nowrap;
     }
 
     &__row {
