@@ -36,10 +36,13 @@
       margin: 0 0 15px;
     }
 
+    /* label 原来是 8.33% 宽 + nowrap，Username: 这类文字比盒子宽，会向右溢出贴住输入框，
+       冒号后加的普通空格又被 HTML 折叠掉，所以既留不出间距也不可加空格。
+       这里给足固定宽度（容纳最长 label）再用 padding-right 留 8px */
     .control-label {
-      flex: 0 0 8.3333%;
-      max-width: 8.3333%;
-      padding: 7px 0 0;
+      flex: 0 0 96px;
+      max-width: 96px;
+      padding: 7px 8px 0 0;
       font-size: 14px;
       font-weight: 400;
       color: #393939;
