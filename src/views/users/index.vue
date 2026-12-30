@@ -1,43 +1,46 @@
 <template>
-  <!-- 旧页 ace/modules/users/users.html：搜索 + 用户表格（可展开明细行）+ 分页，
-       数据全部来自 UsersPageRestController /rest/users/page/*。 -->
-  <n-config-provider :theme-overrides="aceDialogTheme">
-    <div class="ace-users">
-      <div class="page-header">
-        <h1>
-          Users
-          <small>
-            <i class="ace-fa icon-double-angle">&#xf101;</i>
-            User list
-          </small>
-        </h1>
-      </div>
+  <!-- 旧页 ace/modules/users/users.html 的功能（搜索 / 列表 / 明细 / 批量 / 分页）原样保留，
+       版式换成框架自己的 naive 卡片 + n-data-table（与 users/roles 页同一套视觉）。 -->
+  <div class="ace-users" :class="{ 'is-busy': rolesSaving }">
+    <!-- 保存角色组期间的只读遮罩：盖住整个内容区，挡住所有点击（左侧菜单不在里面） -->
+    <div v-if="rolesSaving" class="ace-users__mask" @click.stop @mousedown.stop />
+    <div class="n-layout-page-header">
+      <n-card :bordered="false" title="用户列表">
+        数据来自 <b>UsersPageRestController</b>（/rest/users/page/*）。勾选后可批量改状态 / 角色组 / 到期时间 / 删除；
+        同级或更高级账号不可勾选，也不渲染越权的行内入口。
+      </n-card>
+    </div>
 
-      <!-- 旧页 col-xs-12 col-sm-3 的 well 搜索面板 -->
-      <div class="search-row">
-        <div class="search-area">
-          <div class="input-group">
-            <input
-              v-model="searchInput"
-              type="text"
-              class="form-control"
-              placeholder="Search user (use space-separated)"
-              @keydown.enter.prevent="doSearch"
-            />
-            <span class="input-group-btn">
-              <button type="button" class="btn" title="Search" @click="doSearch">
-                <i class="ace-fa bigger-110">&#xf002;</i>
-              </button>
-              <button type="button" class="btn" title="Clear search" @click="clearSearch">
-                <i class="ace-fa bigger-110">&#xf00d;</i>
-              </button>
-            </span>
-          </div>
-        </div>
+    <n-card :bordered="false" class="mt-4 ace-users__card">
+      <!-- 搜索：Enter 提交，清空按钮沿用 clearSearch -->
+      <div class="ace-users__search">
+        <n-input
+          v-model:value="searchInput"
+          class="ace-users__search-input"
+          placeholder="Search user (use space-separated)"
+          clearable
+          @keydown.enter.prevent="doSearch"
+        >
+          <template #prefix>
+            <n-icon><SearchOutline /></n-icon>
+          </template>
+        </n-input>
+        <n-button type="primary" @click="doSearch">
+          <template #icon>
+            <n-icon><SearchOutline /></n-icon>
+          </template>
+          搜索
+        </n-button>
+        <n-button quaternary @click="clearSearch">
+          <template #icon>
+            <n-icon><CloseOutline /></n-icon>
+          </template>
+          清除
+        </n-button>
       </div>
 
       <!-- 批量操作条：常驻，未勾选时整条只读（按钮灰掉但仍可见），勾选后转为可用 -->
-      <div class="batch-bar" :class="{ idle: !batchReady }">
+      <div class="ace-users__batch" :class="{ idle: !batchReady }">
         <span class="batch-count">已选 <b>{{ selectedIds.length }}</b> 个账号</span>
         <span class="batch-sep"></span>
 
@@ -81,425 +84,264 @@
         <n-button size="small" quaternary :disabled="!batchReady" @click="clearSelection">清空选择</n-button>
       </div>
 
-      <div class="table-wrap">
-        <table class="table table-bordered table-hover">
-          <thead>
-            <tr>
-              <th class="select-col">
-                <input
-                  type="checkbox"
-                  class="batch-check"
-                  :checked="allSelectableSelected"
-                  :indeterminate="someSelected"
-                  :disabled="!selectableUsers.length"
-                  title="全选可操作账号（同级或更高级不可选）"
-                  @change="onSelectAllChange"
-                />
-              </th>
-              <th class="detail-col">Details</th>
-              <th>Account</th>
-              <th>User Name</th>
-              <th>Status</th>
-              <th>Roles</th>
-              <th>Region</th>
-              <th class="col-time">
-                <i class="ace-fa bigger-110">&#xf017;</i>
-                Login Time
-              </th>
-              <th class="col-time">Expire Date</th>
-              <th class="col-actions">Operation</th>
-            </tr>
-          </thead>
+      <n-data-table
+        :columns="columns"
+        :data="users"
+        :loading="loading"
+        :row-key="(row) => row.userId"
+        :bordered="false"
+        :single-line="false"
+        :pagination="false"
+        :scroll-x="1274"
+      />
 
-          <tbody>
-            <template v-for="u in users" :key="u.userId">
-              <tr>
-                <td class="select-col">
-                  <input
-                    type="checkbox"
-                    class="batch-check"
-                    :checked="selectedIds.includes(u.userId)"
-                    :disabled="!batchSelectable(u)"
-                    :title="batchSelectTitle(u)"
-                    @change="onRowSelectChange(u, $event)"
-                  />
-                </td>
-                <td class="center detail-col">
-                  <a class="show-details-btn" href="#" @click.prevent="toggleDetails(u)">
-                    <i class="ace-fa">
-                      {{ isExpanded(u.userId) ? '&#xf102;' : '&#xf103;' }}
-                    </i>
-                    <span class="sr-only">Details</span>
-                  </a>
-                </td>
-                <td>{{ u.userAccount }}</td>
-
-                <!-- 显示名：铅笔 -> 就地输入框 + 勾/叉，Enter 保存 / Esc 取消 -->
-                <td class="name-cell">
-                  <template v-if="edit && edit.key === `row-${u.userId}`">
-                    <span class="name-editor">
-                      <input
-                        v-model="edit.value"
-                        type="text"
-                        class="name-editor-input"
-                        maxlength="32"
-                        @keydown.enter.prevent="submitUsername()"
-                        @keydown.esc.prevent="edit = null"
-                      />
-                      <button type="button" class="btn btn-xs btn-success" title="保存(Enter)" @click="submitUsername()">
-                        <i class="ace-fa">&#xf00c;</i>
-                      </button>
-                      <button type="button" class="btn btn-xs btn-default" title="取消(Esc)" @click="edit = null">
-                        <i class="ace-fa">&#xf00d;</i>
-                      </button>
-                    </span>
-                    <div v-if="edit.error" class="name-editor-hint">{{ edit.error }}</div>
-                  </template>
-                  <template v-else>
-                    <a
-                      class="edit-username"
-                      href="#"
-                      title="修改显示名称"
-                      @click.prevent="startUsernameEdit(u, `row-${u.userId}`)"
-                    >
-                      <i class="ace-fa">&#xf040;</i>
-                    </a>
-                    <span class="user-name-text">{{ u.username }}</span>
-                  </template>
-                </td>
-
-                <td class="status-cell">
-                  <span class="status-text" :class="u.enabled ? 'green' : 'red'">
-                    <strong>{{ u.enabled ? 'Enable' : 'Disable' }}</strong>
-                  </span>
-                  <span
-                    v-if="canToggle(u)"
-                    class="ace-switch"
-                    :class="{ off: !u.enabled }"
-                    role="switch"
-                    :aria-checked="u.enabled"
-                    @click="onToggleEnabled(u)"
-                  >
-                    <span class="switch-yes">YES</span>
-                    <span class="switch-no">NO</span>
-                  </span>
-                </td>
-
-                <td>{{ (u.roleCodes || []).join(', ') }}</td>
-                <td>{{ u.region }}</td>
-                <td class="col-time">{{ u.loginDateTime }}</td>
-
-                <td class="col-time">
-                  <n-popover
-                    v-if="canEditExpire(u)"
-                    raw
-                    :show-arrow="false"
-                    trigger="click"
-                    placement="bottom-start"
-                    :show="expireEditing === u.userId"
-                    @update:show="onExpireShow(u, $event)"
-                  >
-                    <template #trigger>
-                      <span class="editable expire">{{ u.expireDate }}</span>
-                    </template>
-                    <div class="expire-editor">
-                      <n-date-picker
-                        v-model:formatted-value="expireDraft"
-                        type="date"
-                        value-format="yyyy-MM-dd"
-                        :actions="['confirm']"
-                        @confirm="saveExpire(u)"
-                      />
-                    </div>
-                  </n-popover>
-                  <span v-else>{{ u.expireDate }}</span>
-                </td>
-
-                <td class="col-actions">
-                  <div class="btn-group">
-                    <button type="button" class="btn btn-xs btn-success">
-                      <i class="ace-fa bigger-120">&#xf00c;</i>
-                    </button>
-                    <button type="button" class="btn btn-xs btn-info">
-                      <router-link :to="`/users/profile/${u.userId}`">
-                        <i class="ace-fa bigger-120 white">&#xf040;</i>
-                      </router-link>
-                    </button>
-                    <button
-                      v-if="canDelete(u)"
-                      type="button"
-                      class="btn btn-xs btn-danger"
-                      @click="askDelete(u)"
-                    >
-                      <i class="ace-fa bigger-120">&#xf014;</i>
-                    </button>
-                    <button type="button" class="btn btn-xs btn-warning">
-                      <i class="ace-fa bigger-120">&#xf024;</i>
-                    </button>
-                  </div>
-                </td>
-              </tr>
-
-              <!-- 明细行：头像 + profile info + 角色组多选 -->
-              <tr v-if="isExpanded(u.userId)" class="detail-row open">
-                <td colspan="10">
-                  <div class="table-detail">
-                    <div class="detail-avatar-col">
-                      <div class="avatar-box">
-                        <img :src="avatarSrc" height="150" alt="Domain Owner's Avatar" />
-                      </div>
-                      <div class="profile-ribbon">
-                        <i class="ace-fa ribbon-dot">&#xf111;</i>
-                        <span>{{ u.username }}</span>
-                      </div>
-                    </div>
-
-                    <div class="detail-info-col">
-                      <div class="profile-user-info">
-                        <div class="profile-info-row">
-                          <div class="profile-info-name">Username</div>
-                          <div class="profile-info-value">
-                            <template v-if="edit && edit.key === `detail-${u.userId}`">
-                              <span class="name-editor">
-                                <input
-                                  v-model="edit.value"
-                                  type="text"
-                                  class="name-editor-input"
-                                  maxlength="32"
-                                  @keydown.enter.prevent="submitUsername()"
-                                  @keydown.esc.prevent="edit = null"
-                                />
-                                <button type="button" class="btn btn-xs btn-success" @click="submitUsername()">
-                                  <i class="ace-fa">&#xf00c;</i>
-                                </button>
-                                <button type="button" class="btn btn-xs btn-default" @click="edit = null">
-                                  <i class="ace-fa">&#xf00d;</i>
-                                </button>
-                              </span>
-                              <div v-if="edit.error" class="name-editor-hint">{{ edit.error }}</div>
-                            </template>
-                            <template v-else>
-                              <a
-                                class="edit-username detail"
-                                href="#"
-                                title="修改显示名称"
-                                @click.prevent="startUsernameEdit(u, `detail-${u.userId}`)"
-                              >
-                                <i class="ace-fa">&#xf040;</i>
-                              </a>
-                              <span class="user-name-text">{{ u.username }}</span>
-                            </template>
-                          </div>
-                        </div>
-                        <div class="profile-info-row">
-                          <div class="profile-info-name">Location</div>
-                          <div class="profile-info-value">
-                            <i class="ace-fa pin">&#xf041;</i>
-                            {{ u.ip }}
-                          </div>
-                        </div>
-                        <div class="profile-info-row">
-                          <div class="profile-info-name">Date of birth</div>
-                          <div class="profile-info-value">{{ u.dateOfBirth }}</div>
-                        </div>
-                        <div class="profile-info-row">
-                          <div class="profile-info-name">Age</div>
-                          <div class="profile-info-value">{{ u.age }}</div>
-                        </div>
-                        <div class="profile-info-row">
-                          <div class="profile-info-name">Joined</div>
-                          <div class="profile-info-value">{{ u.createdDate }}</div>
-                        </div>
-                        <div class="profile-info-row">
-                          <div class="profile-info-name">Last Online</div>
-                          <div class="profile-info-value">{{ u.loginDateTime }}</div>
-                        </div>
-                        <div class="profile-info-row">
-                          <div class="profile-info-name">About Me</div>
-                          <div class="profile-info-value">{{ (u.roleCodes || []).join(', ') }}</div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="detail-roles-col">
-                      <h4 class="header blue">[{{ u.username }}]'s roles group</h4>
-
-                      <n-popover
-                        raw
-                        :disabled="!canEditRoles(u)"
-                        :show-arrow="false"
-                        trigger="click"
-                        placement="bottom-start"
-                        :show="chosenFor === u.userId"
-                        @update:show="onChosenShow(u, $event)"
-                      >
-                        <template #trigger>
-                          <div class="chosen" :class="{ 'chosen-readonly': !canEditRoles(u) }">
-                            <ul class="chosen-choices">
-                              <li v-for="code in selectedRoles[u.userId] || []" :key="code" class="search-choice">
-                                {{ code }}
-                                <a class="search-choice-close" href="#" @click.prevent.stop="toggleRoleCode(u, code)">×</a>
-                              </li>
-                              <li class="chosen-search">
-                                <input v-model="chosenQuery" type="text" autocomplete="off" />
-                              </li>
-                            </ul>
-                          </div>
-                        </template>
-                        <ul class="chosen-drop">
-                          <li
-                            v-for="r in filteredRoles"
-                            :key="r.roleCode"
-                            class="active-result"
-                            :class="{
-                              'result-selected': (selectedRoles[u.userId] || []).includes(r.roleCode),
-                              'result-disabled': !canGrantCode(r.roleCode),
-                            }"
-                            @click="toggleRoleCode(u, r.roleCode)"
-                          >
-                            {{ r.roleCode }}
-                          </li>
-                          <li v-if="!filteredRoles.length" class="no-results">No results match</li>
-                        </ul>
-                      </n-popover>
-
-                      <p class="roles-submit">
-                        <button
-                          type="button"
-                          class="btn btn-sm btn-info"
-                          :disabled="!canEditRoles(u)"
-                          @click="saveRoles(u)"
-                        >
-                          <i class="ace-fa">&#xf0c7;</i>
-                          update
-                        </button>
-                      </p>
-                    </div>
-                  </div>
-                </td>
-              </tr>
-            </template>
-
-            <tr v-if="!users.length && !loading">
-              <td colspan="9" class="center text-muted">No users</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="pager-row">
-        <ul v-if="!isAll && totalPages > 0" class="pagination">
-          <li :class="{ disabled: page === 0 }">
-            <a href="#" @click.prevent="page > 0 && loadList({ page: page - 1 })">
-              <i class="ace-fa">&#xf100;</i>
-            </a>
-          </li>
-          <li v-for="p in pageWindow" :key="p" :class="{ active: p === page + 1 }">
-            <a href="#" @click.prevent="loadList({ page: p - 1 })">{{ p }}</a>
-          </li>
-          <li :class="{ disabled: page + 1 >= totalPages }">
-            <a href="#" @click.prevent="page + 1 < totalPages && loadList({ page: page + 1 })">
-              <i class="ace-fa">&#xf101;</i>
-            </a>
-          </li>
-        </ul>
-
-        <div class="page-size">
-          <label>size</label>
-          <select v-model.number="limitSelect" @change="onLimitChange">
-            <option v-for="opt in limitOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-          </select>
-        </div>
-      </div>
-
-      <div class="pagination-info">{{ paginationInfo }}</div>
-
-      <!-- 旧页 bootbox 确认框：删除用户 -->
-      <n-modal v-model:show="showDelete" preset="card" class="ace-dialog" style="width: 430px" title="Delete User">
-        <div class="ace-dialog-body">Are you sure to delete this user ?</div>
-        <template #footer>
-          <div class="ace-dialog-actions">
-            <n-button :disabled="deleting" @click="showDelete = false">Cancel</n-button>
-            <n-button type="primary" :loading="deleting" @click="doDelete">OK</n-button>
-          </div>
-        </template>
-      </n-modal>
-
-      <!-- 旧页 artDialog / bootbox 的纯提示框（搜索超限、无结果、权限不足、角色组已更新） -->
-      <n-modal v-model:show="showAlert" preset="card" class="ace-dialog" style="width: 430px" :title="alertTitle">
-        <div class="ace-dialog-body">{{ alertContent }}</div>
-        <template #footer>
-          <div class="ace-dialog-actions">
-            <n-button type="primary" @click="showAlert = false">OK</n-button>
-          </div>
-        </template>
-      </n-modal>
-
-      <!-- 批量改角色 -->
-      <n-modal v-model:show="showBatchRoles" preset="card" class="ace-dialog" style="width: 460px" title="批量修改角色组">
-        <div class="ace-dialog-body">
-          <p class="batch-hint">将对已选的 {{ selectedIds.length }} 个账号设置同一组角色（原有角色会被替换）；必须至少选择一个。</p>
-          <div class="batch-role-list">
-            <label v-for="r in roles" :key="r.roleCode" class="batch-role-item" :class="{ 'is-disabled': !canGrantCode(r.roleCode) }">
-              <input
-                type="checkbox"
-                class="batch-check"
-                :checked="batchRoleCodes.includes(r.roleCode)"
-                :disabled="!canGrantCode(r.roleCode)"
-                @change="toggleBatchRoleCode(r.roleCode)"
-              />
-              <span class="batch-role-name">{{ r.roleCode }}</span>
-              <span v-if="!canGrantCode(r.roleCode)" class="batch-role-lock">高于本人级别，不可授出</span>
-            </label>
-          </div>
-          <p v-if="batchRolesError" class="batch-hint warn">{{ batchRolesError }}</p>
-        </div>
-        <template #footer>
-          <div class="ace-dialog-actions">
-            <n-button :disabled="batchBusy" @click="showBatchRoles = false">Cancel</n-button>
-            <n-button type="primary" :loading="batchBusy" @click="doBatchRoles">OK</n-button>
-          </div>
-        </template>
-      </n-modal>
-
-      <!-- 批量改过期时间 -->
-      <n-modal v-model:show="showBatchExpire" preset="card" class="ace-dialog" style="width: 430px" title="批量修改到期时间">
-        <div class="ace-dialog-body">
-          <p class="batch-hint">将对已选的 {{ selectedIds.length }} 个账号设置同一个到期日期。</p>
-          <n-date-picker
-            v-model:formatted-value="batchExpireDraft"
-            type="date"
-            value-format="yyyy-MM-dd"
-            :actions="['confirm']"
-            style="width: 100%"
+      <!-- 分页：旧页 ul.pagination + 右侧 size 下拉 + 底部信息行 -->
+      <div class="ace-users__pager">
+        <n-pagination
+          v-if="!isAll && totalPages > 0"
+          :page="page + 1"
+          :page-count="totalPages"
+          @update:page="(p) => loadList({ page: p - 1 })"
+        />
+        <div class="ace-users__pagesize">
+          <span>size</span>
+          <n-select
+            v-model:value="limitSelect"
+            :options="limitOptions"
+            size="small"
+            style="width: 90px"
+            @update:value="onLimitChange"
           />
         </div>
-        <template #footer>
-          <div class="ace-dialog-actions">
-            <n-button :disabled="batchBusy" @click="showBatchExpire = false">Cancel</n-button>
-            <n-button type="primary" :loading="batchBusy" @click="doBatchExpire">OK</n-button>
-          </div>
-        </template>
-      </n-modal>
+        <span class="ace-users__pager-info">{{ paginationInfo }}</span>
+      </div>
+    </n-card>
 
-      <!-- 批量删除 -->
-      <n-modal v-model:show="showBatchDelete" preset="card" class="ace-dialog" style="width: 430px" title="批量删除账号">
-        <div class="ace-dialog-body">
-          确定删除已选的 {{ selectedIds.length }} 个账号吗？该操作不可恢复。
-        </div>
-        <template #footer>
-          <div class="ace-dialog-actions">
-            <n-button :disabled="batchBusy" @click="showBatchDelete = false">Cancel</n-button>
-            <n-button type="primary" :loading="batchBusy" @click="doBatchDelete">OK</n-button>
-          </div>
+    <!-- 明细：旧页的可展开行 → naive 抽屉，内容与权限口径不变 -->
+    <n-drawer v-model:show="detailOpen" :width="520" placement="right">
+      <n-drawer-content closable>
+        <template #header>
+          <span>用户明细 - {{ detailUser?.userAccount }}</span>
         </template>
-      </n-modal>
-    </div>
-  </n-config-provider>
+
+        <div v-if="detailUser" class="ace-users__detail">
+          <div class="ace-users__detail-head">
+            <img :src="avatarSrc" class="ace-users__avatar" alt="Domain Owner's Avatar" />
+            <div class="ace-users__detail-title">
+              <div class="ace-users__detail-name">{{ detailUser.username }}</div>
+              <n-text depth="3">{{ detailUser.userAccount }}</n-text>
+            </div>
+          </div>
+
+          <n-descriptions bordered :column="1" label-placement="left" size="small">
+            <n-descriptions-item label="Username">
+              <span class="ace-users__name-cell">
+                <span>{{ detailUser.username }}</span>
+                <n-button
+                  text
+                  type="primary"
+                  size="tiny"
+                  title="修改显示名称"
+                  @click="startUsernameEdit(detailUser, `detail-${detailUser.userId}`)"
+                >
+                  <template #icon>
+                    <n-icon><CreateOutline /></n-icon>
+                  </template>
+                </n-button>
+              </span>
+            </n-descriptions-item>
+            <n-descriptions-item label="Location">{{ detailUser.ip }}</n-descriptions-item>
+            <n-descriptions-item label="Date of birth">{{ detailUser.dateOfBirth }}</n-descriptions-item>
+            <n-descriptions-item label="Age">{{ detailUser.age }}</n-descriptions-item>
+            <n-descriptions-item label="Joined">{{ detailUser.createdDate }}</n-descriptions-item>
+            <n-descriptions-item label="Last Online">{{ detailUser.loginDateTime }}</n-descriptions-item>
+            <n-descriptions-item label="About Me">{{ (detailUser.roleCodes || []).join(', ') }}</n-descriptions-item>
+          </n-descriptions>
+
+          <div class="ace-users__roles">
+            <div class="ace-users__roles-title">[{{ detailUser.username }}]'s roles group</div>
+            <n-select
+              v-model:value="detailRoleValue"
+              multiple
+              filterable
+              :options="roleSelectOptions"
+              :disabled="!canEditRoles(detailUser)"
+              placeholder="选择角色组"
+            />
+            <div class="ace-users__roles-actions">
+              <n-button type="primary" size="small" :disabled="!canEditRoles(detailUser)" @click="saveRoles(detailUser)">
+                update
+              </n-button>
+            </div>
+          </div>
+        </div>
+      </n-drawer-content>
+    </n-drawer>
+
+    <!-- 显示名编辑：原行内就地编辑 → 弹窗，校验逻辑（submitUsername）一字未改 -->
+    <!-- 保存角色组：只读遮罩 + 提示框，让用户知道正在更新 -->
+    <n-modal
+      v-model:show="rolesSaving"
+      preset="card"
+      style="width: 360px"
+      title="更新中"
+      :mask-closable="false"
+      :close-on-esc="false"
+      :closable="false"
+    >
+      <div class="ace-dialog-body ace-users__saving">
+        <n-spin size="small" />
+        <span>正在更新角色组，请稍候…</span>
+      </div>
+    </n-modal>
+
+    <n-modal v-model:show="nameEditOpen" preset="card" style="width: 430px" title="修改显示名称">
+      <template v-if="edit">
+        <n-input
+          v-model:value="edit.value"
+          maxlength="32"
+          placeholder="显示名称"
+          @keydown.enter.prevent="submitUsername()"
+          @keydown.esc.prevent="edit = null"
+        />
+        <p v-if="edit.error" class="ace-users__name-error">{{ edit.error }}</p>
+      </template>
+      <template #footer>
+        <div class="ace-dialog-actions">
+          <n-button @click="edit = null">Cancel</n-button>
+          <n-button type="primary" @click="submitUsername()">Save</n-button>
+        </div>
+      </template>
+    </n-modal>
+
+    <!-- 删除用户 -->
+    <n-modal v-model:show="showDelete" preset="card" style="width: 430px" title="Delete User">
+      <div class="ace-dialog-body">Are you sure to delete this user ?</div>
+      <template #footer>
+        <div class="ace-dialog-actions">
+          <n-button :disabled="deleting" @click="showDelete = false">Cancel</n-button>
+          <n-button type="primary" :loading="deleting" @click="doDelete">OK</n-button>
+        </div>
+      </template>
+    </n-modal>
+
+    <!-- 清空角色组 = 停用账号，先确认 -->
+    <n-modal
+      v-model:show="showEmptyRoles"
+      preset="card"
+      style="width: 430px"
+      title="清空角色组将停用账号"
+    >
+      <div class="ace-dialog-body">
+        <b>{{ emptyTarget?.userAccount || '' }}</b>
+        的角色组将被清空，账号同时转为停用（Disabled）。之后可以再用状态开关重新启用。
+      </div>
+      <template #footer>
+        <div class="ace-dialog-actions">
+          <n-button @click="showEmptyRoles = false">Cancel</n-button>
+          <n-button type="primary" @click="confirmEmptyRoles">OK</n-button>
+        </div>
+      </template>
+    </n-modal>
+
+    <!-- 纯提示框（搜索超限、无结果、权限不足、角色组已更新） -->
+    <n-modal v-model:show="showAlert" preset="card" style="width: 430px" :title="alertTitle">
+      <div class="ace-dialog-body">{{ alertContent }}</div>
+      <template #footer>
+        <div class="ace-dialog-actions">
+          <n-button type="primary" @click="showAlert = false">OK</n-button>
+        </div>
+      </template>
+    </n-modal>
+
+    <!-- 批量改角色 -->
+    <n-modal v-model:show="showBatchRoles" preset="card" style="width: 460px" title="批量修改角色组">
+      <div class="ace-dialog-body">
+        <p class="batch-hint">将对已选的 {{ selectedIds.length }} 个账号设置同一组角色（原有角色会被替换）；必须至少选择一个。</p>
+        <div class="batch-role-list">
+          <label v-for="r in roles" :key="r.roleCode" class="batch-role-item" :class="{ 'is-disabled': !canGrantCode(r.roleCode) }">
+            <input
+              type="checkbox"
+              class="batch-check"
+              :checked="batchRoleCodes.includes(r.roleCode)"
+              :disabled="!canGrantCode(r.roleCode)"
+              @change="toggleBatchRoleCode(r.roleCode)"
+            />
+            <span class="batch-role-name">{{ r.roleCode }}</span>
+            <span v-if="!canGrantCode(r.roleCode)" class="batch-role-lock">高于本人级别，不可授出</span>
+          </label>
+        </div>
+        <p v-if="batchRolesError" class="batch-hint warn">{{ batchRolesError }}</p>
+      </div>
+      <template #footer>
+        <div class="ace-dialog-actions">
+          <n-button :disabled="batchBusy" @click="showBatchRoles = false">Cancel</n-button>
+          <n-button type="primary" :loading="batchBusy" @click="doBatchRoles">OK</n-button>
+        </div>
+      </template>
+    </n-modal>
+
+    <!-- 批量改过期时间 -->
+    <n-modal v-model:show="showBatchExpire" preset="card" style="width: 430px" title="批量修改到期时间">
+      <div class="ace-dialog-body">
+        <p class="batch-hint">将对已选的 {{ selectedIds.length }} 个账号设置同一个到期日期。</p>
+        <n-date-picker
+          v-model:formatted-value="batchExpireDraft"
+          type="date"
+          value-format="yyyy-MM-dd"
+          :actions="['confirm']"
+          style="width: 100%"
+        />
+      </div>
+      <template #footer>
+        <div class="ace-dialog-actions">
+          <n-button :disabled="batchBusy" @click="showBatchExpire = false">Cancel</n-button>
+          <n-button type="primary" :loading="batchBusy" @click="doBatchExpire">OK</n-button>
+        </div>
+      </template>
+    </n-modal>
+
+    <!-- 批量删除 -->
+    <n-modal v-model:show="showBatchDelete" preset="card" style="width: 430px" title="批量删除账号">
+      <div class="ace-dialog-body">
+        确定删除已选的 {{ selectedIds.length }} 个账号吗？该操作不可恢复。
+      </div>
+      <template #footer>
+        <div class="ace-dialog-actions">
+          <n-button :disabled="batchBusy" @click="showBatchDelete = false">Cancel</n-button>
+          <n-button type="primary" :loading="batchBusy" @click="doBatchDelete">OK</n-button>
+        </div>
+      </template>
+    </n-modal>
+  </div>
 </template>
 
+
 <script lang="ts" setup>
-  import { computed, onMounted, ref } from 'vue';
+  import { computed, h, nextTick, onMounted, ref } from 'vue';
+  import { useRouter } from 'vue-router';
+  import {
+    NButton,
+    NCheckbox,
+    NDataTable,
+    NDatePicker,
+    NDescriptions,
+    NDescriptionsItem,
+    NDrawer,
+    NDrawerContent,
+    NIcon,
+    NInput,
+    NModal,
+    NPagination,
+    NPopover,
+    NSelect,
+    NSpace,
+    NSpin,
+    NSwitch,
+    NTag,
+    NText,
+  } from 'naive-ui';
+  import type { DataTableColumns } from 'naive-ui';
   import {
     type RoleItem,
     type UserRow,
@@ -511,11 +353,18 @@
     updateUserRoles,
     updateUsername,
   } from '@/api/users';
-  import { aceDialogTheme } from '@/theme/ace';
-  import { ROLE_LEVEL, levelOfRoles } from '@/utils/authLevel';
-  import { TrashOutline } from '@vicons/ionicons5';
+  import { ROLE_LEVEL, levelOfRoles, rankOfRole, setRoleLevels } from '@/utils/authLevel';
+  import {
+    CheckmarkOutline,
+    CloseOutline,
+    CreateOutline,
+    SearchOutline,
+    TrashOutline,
+  } from '@vicons/ionicons5';
 
   defineOptions({ name: 'UsersListPage' });
+
+  const router = useRouter();
 
   /* ---------------- 列表状态 ---------------- */
 
@@ -555,18 +404,6 @@
   /** ADMIN 及以上：能改角色、删账号、改过期时间 */
   const isAdmin = computed(() => myLevel.value >= ROLE_LEVEL.ADMIN);
 
-  const pageWindow = computed(() => {
-    const cur = page.value + 1;
-    const tp = totalPages.value;
-    const windowSize = 5;
-    let start = Math.max(1, cur - 2);
-    const end = Math.min(tp, start + windowSize - 1);
-    start = Math.max(1, end - windowSize + 1);
-    const out: number[] = [];
-    for (let i = start; i <= end; i++) out.push(i);
-    return out;
-  });
-
   const paginationInfo = computed(() => {
     if (isAll.value) return `total ${total.value}, showing all`;
     const cur = total.value === 0 ? 0 : page.value + 1;
@@ -579,9 +416,16 @@
   const alertTitle = ref('');
   const alertContent = ref('');
 
+  /** 保存角色组进行中：整个内容区置灰只读 + 弹"更新中"提示 */
+  const rolesSaving = ref(false);
+
   const showDelete = ref(false);
   const deleteTarget = ref<UserRow | null>(null);
   const deleting = ref(false);
+
+  /** 清空角色组（= 停用账号）的确认框 */
+  const showEmptyRoles = ref(false);
+  const emptyTarget = ref<UserRow | null>(null);
 
   function alertDialog(title: string, content: string) {
     alertTitle.value = title;
@@ -622,6 +466,8 @@
       keyword.value = data.keyword || '';
       currentUser.value = data.currentUser || { userId: null, userAccount: '', username: '', roleCodes: [] };
       roles.value = data.roles || [];
+      // 用后端返回的 level 刷新前端级别表（生产上改 role level 后无需重新发版）
+      setRoleLevels(roles.value);
       users.value = data.users || [];
       limitSelect.value = isAll.value ? 0 : limit.value;
       expandedIds.value = [];
@@ -698,10 +544,6 @@
    */
   const avatarSrc = '/images/avatars/profile-pic.jpg';
 
-  function isExpanded(userId: number) {
-    return expandedIds.value.includes(userId);
-  }
-
   async function loadRoles(userId: number) {
     try {
       const codes = (await getUserRoleCodes(userId)) || [];
@@ -713,34 +555,11 @@
     }
   }
 
-  async function toggleDetails(u: UserRow) {
-    if (isExpanded(u.userId)) {
-      expandedIds.value = expandedIds.value.filter((id) => id !== u.userId);
-      return;
-    }
-    expandedIds.value = [...expandedIds.value, u.userId];
-    if (!userRoles.value[u.userId]) await loadRoles(u.userId);
-  }
+  /* ---------------- 角色编辑（行内气泡） ---------------- */
 
-  /* ---------------- 角色下拉（chosen 外观） ---------------- */
-
-  const chosenFor = ref<number | null>(null);
-  const chosenQuery = ref('');
-
-  const filteredRoles = computed(() => {
-    const q = chosenQuery.value.trim().toUpperCase();
-    if (!q) return roles.value;
-    return roles.value.filter((r) => r.roleCode.toUpperCase().includes(q));
-  });
-
-  function onChosenShow(u: UserRow, show: boolean) {
-    chosenFor.value = show ? u.userId : null;
-    if (show) chosenQuery.value = '';
-  }
-
-  /** 能否改这个账号的角色组：只能改比自己级别低的账号（与后端 canAssignRolesTo 一致） */
+  /** 能否改这个账号的角色组：比自己级别低的账号；自己的账号也可以，但只能加减比自己级别低的角色 */
   function canEditRoles(u: UserRow) {
-    return isManager.value && !isSelf(u) && roleLevelOf(u) < myLevel.value;
+    return isManager.value && (isSelf(u) || roleLevelOf(u) < myLevel.value);
   }
 
   /** 这个角色码能否由我授出：授予后级别不得超过我自己（MANAGER 最多提到 MANAGER） */
@@ -748,40 +567,59 @@
     return levelOfRoles([code]) <= myLevel.value;
   }
 
-  function toggleRoleCode(u: UserRow, code: string) {
-    const cur = selectedRoles.value[u.userId] || [];
-    // 摘掉已挂的角色总是允许；新加的角色不得超过自己级别
-    if (!cur.includes(code) && !canGrantCode(code)) {
-      alertDialog('用户权限不足', `你无法授出比自己级别更高的角色：${code}`);
-      return;
-    }
-    const next = cur.includes(code) ? cur.filter((c) => c !== code) : [...cur, code];
-    selectedRoles.value = { ...selectedRoles.value, [u.userId]: next };
+  /**
+   * 行内气泡里某个角色码能不能点：
+   * - 改别人的账号：口径与 canGrantCode 一致（不得超过自己级别）
+   * - 改自己的账号：只能动“比自己级别更低”的角色；自己身上同级/更高级的角色锁住，
+   *   避免把自己降权或提权（例如 garlam=ADMIN，只能加减 VIEWER/MANAGER/USER，ADMIN 本身不可摘）
+   */
+  function canPickCode(code: string, row: UserRow) {
+    if (!isSelf(row)) return canGrantCode(code);
+    const level = levelOfRoles([code]);
+    if ((row.roleCodes || []).includes(code) && level >= myLevel.value) return false;
+    return level < myLevel.value;
   }
 
   async function saveRoles(u: UserRow) {
     if (!canEditRoles(u)) {
-      alertDialog('用户权限不足', '只能修改比自己级别低的账号的角色组');
+      alertDialog(
+        '用户权限不足',
+        '只能修改比自己级别低的账号的角色组；自己的账号只能加减比自己级别低的角色。'
+      );
       return;
     }
-    const codes = selectedRoles.value[u.userId] || [];
+    const codes = selectedRoles.value[u.userId] ?? u.roleCodes ?? [];
     const tooHigh = codes.filter((c) => !canGrantCode(c));
     if (tooHigh.length) {
       alertDialog('用户权限不足', `无法授出比自己级别更高的角色：${tooHigh.join(', ')}`);
       return;
     }
+    // 先关掉行内气泡、页面转只读遮罩，再发请求；结果提示等遮罩撤掉之后才弹，避免两个弹窗叠在一起
+    roleEditId.value = null;
+    rolesSaving.value = true;
+    let done: (() => void) | null = null;
     try {
       const res = await updateUserRoles(u.userId, codes);
       if (!codes.length) {
-        u.roleCodes = ['DISABLE'];
+        // 空角色组 = 后端把账号停用；行内不再显示 DISABLE 胶囊
+        u.roleCodes = res?.roleCodes?.length ? res.roleCodes : [];
+        u.enabled = false;
+        u.status = 'DISABLE';
+        done = () => alertDialog('账号已停用', '角色组已清空，账号同时被停用（Disabled）。');
       } else {
-        const display = codes.join('  ');
-        alertDialog('用户组更新', `用户组已更新为: ${display}`);
-        u.roleCodes = res?.roleCodes?.length ? res.roleCodes : codes;
+        const display = sortRoleCodes(codes).join('  ');
+        u.roleCodes = res?.roleCodes?.length ? res.roleCodes : sortRoleCodes(codes);
+        done = () => alertDialog('用户组更新', `用户组已更新为: ${display}`);
       }
       userRoles.value = { ...userRoles.value, [u.userId]: [...codes] };
     } catch (e) {
-      alertDialog('错误', e instanceof Error ? e.message : String(e));
+      const msg = e instanceof Error ? e.message : String(e);
+      done = () => alertDialog('错误', msg);
+    } finally {
+      rolesSaving.value = false;
+      // 等遮罩/更新中弹窗真正撤掉再弹结果，否则两个 modal 会重叠
+      await nextTick();
+      done?.();
     }
   }
 
@@ -801,6 +639,17 @@
 
   function roleLevelOf(u: UserRow) {
     return levelOfRoles(u.roleCodes || []);
+  }
+
+  /**
+   * 角色码按权限从高到低排序（SYSTEM → ADMIN → MANAGER → USER → VIEWER）。
+   *
+   * <p>级别真源是 roles.level（越小权限越大，前端经 rankOfRole 换算成"越大权限越高"），
+   * 所以这里直接按 rank 降序排，不再按后端返回顺序或是添加顺序。</p>
+   */
+  function sortRoleCodes(codes?: string[] | null): string[] {
+    if (!codes || codes.length === 0) return [];
+    return [...codes].sort((a, b) => rankOfRole(b) - rankOfRole(a));
   }
 
   /**
@@ -877,13 +726,6 @@
     return roleLevelOf(u) < myLevel.value;
   }
 
-  function batchSelectTitle(u: UserRow) {
-    if (!rolesLoaded.value) return '角色组加载中…';
-    if (isSelf(u)) return '不能选择自己';
-    if (roleLevelOf(u) >= myLevel.value) return '同级或更高级账号不可批量操作';
-    return '';
-  }
-
   const selectedUsers = computed(() => users.value.filter((u) => selectedIds.value.includes(u.userId)));
 
   /** 批量条是否可用：没勾选、或正在执行批量操作时整条处于只读态（按钮仍显示但灰掉） */
@@ -896,21 +738,6 @@
       selectableUsers.value.every((u) => selectedIds.value.includes(u.userId))
   );
   const someSelected = computed(() => selectedIds.value.length > 0 && !allSelectableSelected.value);
-
-  function onRowSelectChange(u: UserRow, event: Event) {
-    if (!(event.target as HTMLInputElement).checked) {
-      selectedIds.value = selectedIds.value.filter((id) => id !== u.userId);
-      return;
-    }
-    if (!batchSelectable(u)) return;
-    if (!selectedIds.value.includes(u.userId)) selectedIds.value = [...selectedIds.value, u.userId];
-  }
-
-  function onSelectAllChange(event: Event) {
-    selectedIds.value = (event.target as HTMLInputElement).checked
-      ? selectableUsers.value.map((u) => u.userId)
-      : [];
-  }
 
   function clearSelection() {
     selectedIds.value = [];
@@ -1160,17 +987,29 @@
   const expireEditing = ref<number | null>(null);
   const expireDraft = ref<string | null>(null);
 
+  const expirePickerRef = ref<{ focus?: () => void } | null>(null);
+
   function onExpireShow(u: UserRow, show: boolean) {
     expireEditing.value = show ? u.userId : null;
     if (show) {
       // 后端返回 "2024-09-30 17:30:14"，adate 只编辑日期部分
       expireDraft.value = (u.expireDate || '').slice(0, 10) || null;
+      // 弹出后直接点一下日期框，日历面板立刻展开，不用再点第二次
+      void nextTick(() => {
+        setTimeout(() => {
+          document
+            .querySelector<HTMLInputElement>('.ace-users__expire-editor .n-date-picker input')
+            ?.click();
+        }, 150);
+      });
     }
   }
 
   async function saveExpire(u: UserRow) {
-    const value = expireDraft.value;
-    if (!value) return;
+    const draft = expireDraft.value;
+    if (!draft) return;
+    // 后端 /rest/users/page/expire 只认 "yyyy-MM-dd HH:mm:ss"，日期选择器给的是纯日期，补零点
+    const value = draft.length === 10 ? `${draft} 00:00:00` : draft;
     try {
       await updateUserExpire(u.userId, value);
       u.expireDate = value;
@@ -1180,15 +1019,434 @@
     }
   }
 
+  /* ---------------- 明细抽屉（原行内展开改为抽屉，内容与权限口径不变） ---------------- */
+
+  const detailUser = ref<UserRow | null>(null);
+  const detailOpen = computed({
+    get: () => !!detailUser.value,
+    set: (show: boolean) => {
+      if (!show) detailUser.value = null;
+    },
+  });
+
+  function openDetail(u: UserRow) {
+    detailUser.value = u;
+    // 列表接口只带 roleCodes，抽屉里的多选要先有值；随后再拉一次该用户的精确角色
+    const picked = selectedRoles.value[u.userId];
+    if (!picked || !picked.length) {
+      selectedRoles.value = { ...selectedRoles.value, [u.userId]: [...(u.roleCodes || [])] };
+    }
+    void loadRoles(u.userId);
+  }
+
+  /** 抽屉里角色组多选：已挂角色都在可授出范围内（只能编辑比自己级别低的账号），不可授出的直接禁用 */
+  const detailRoleValue = computed<string[]>({
+    get: () => (detailUser.value ? selectedRoles.value[detailUser.value.userId] || [] : []),
+    set: (val: string[]) => {
+      if (!detailUser.value) return;
+      selectedRoles.value = { ...selectedRoles.value, [detailUser.value.userId]: val };
+    },
+  });
+
+  /** 角色组选项：可授出与否按“这一行”的口径算（改自己时只允许比自己级别低的角色） */
+  function roleOptionsFor(row: UserRow | null) {
+    // 按权限从高到低排（SYSTEM 先，VIEWER 最后），三列一行时第一行就是最高级
+    return sortRoleCodes(roles.value.map((r) => r.roleCode)).map((code) => ({
+      label: code,
+      value: code,
+      disabled: row ? !canPickCode(code, row) : !canGrantCode(code),
+    }));
+  }
+
+  const roleSelectOptions = computed(() => roleOptionsFor(detailUser.value));
+
+  /** 行内角色下拉打开前：先用列表里的 roleCodes 垫上，再拉该账号的精确角色 */
+  function ensureRolesFor(u: UserRow) {
+    const picked = selectedRoles.value[u.userId];
+    if (!picked || !picked.length) {
+      selectedRoles.value = { ...selectedRoles.value, [u.userId]: [...(u.roleCodes || [])] };
+    }
+    if (!userRoles.value[u.userId]) void loadRoles(u.userId);
+  }
+
+  /* ---------------- 行内 Roles 气泡（hover 全显示 / click 编辑，同一个 popover） ---------------- */
+
+  /** 鼠标停在哪个账号的 Roles 单元格上（null = 没有） */
+  const roleHoverId = ref<number | null>(null);
+  /** 正在编辑哪个账号的 Roles（null = 没有） */
+  const roleEditId = ref<number | null>(null);
+  /** 编辑中的角色草稿，点 OK 才提交 */
+  const roleDraft = ref<string[]>([]);
+  let roleHoverTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function onRolesEnter(u: UserRow) {
+    if (roleEditId.value === u.userId) return;
+    // 只有角色被折成 “+n” 的行才需要悬停铺开全部
+    if ((u.roleCodes || []).length <= 3) return;
+    if (roleHoverTimer) clearTimeout(roleHoverTimer);
+    roleHoverTimer = setTimeout(() => {
+      if (roleEditId.value === null) roleHoverId.value = u.userId;
+    }, 150);
+  }
+
+  function onRolesLeave(u: UserRow) {
+    if (roleHoverTimer) clearTimeout(roleHoverTimer);
+    if (roleHoverId.value === u.userId) roleHoverId.value = null;
+  }
+
+  function openRoleEditor(u: UserRow) {
+    if (!canEditRoles(u)) return;
+    ensureRolesFor(u);
+    roleHoverId.value = null;
+    roleDraft.value = [...(selectedRoles.value[u.userId] ?? u.roleCodes ?? [])];
+    roleEditId.value = u.userId;
+  }
+
+  function closeRoleEditor(u: UserRow) {
+    if (roleEditId.value === u.userId) roleEditId.value = null;
+    if (roleHoverId.value === u.userId) roleHoverId.value = null;
+  }
+
+  function toggleRoleDraft(code: string, row: UserRow) {
+    if (!canPickCode(code, row)) return;
+    roleDraft.value = roleDraft.value.includes(code)
+      ? roleDraft.value.filter((c) => c !== code)
+      : [...roleDraft.value, code];
+  }
+
+  function submitRoleEditor(u: UserRow) {
+    if (!canEditRoles(u)) return;
+    if (!roleDraft.value.length) {
+      // 后端口径：一个角色都不给 = 停用这个账号（DISABLE 只是状态，不是角色）
+      emptyTarget.value = u;
+      showEmptyRoles.value = true;
+      return;
+    }
+    selectedRoles.value = { ...selectedRoles.value, [u.userId]: [...roleDraft.value] };
+    roleEditId.value = null;
+    void saveRoles(u);
+  }
+
+  /** 确认清空角色组 → 提交空数组，账号随即被后端停用 */
+  function confirmEmptyRoles() {
+    const u = emptyTarget.value;
+    showEmptyRoles.value = false;
+    emptyTarget.value = null;
+    if (!u) return;
+    selectedRoles.value = { ...selectedRoles.value, [u.userId]: [] };
+    roleEditId.value = null;
+    void saveRoles(u);
+  }
+
+  /* ---------------- 显示名弹窗 ---------------- */
+
+  const nameEditOpen = computed({
+    get: () => !!edit.value,
+    set: (show: boolean) => {
+      if (!show) edit.value = null;
+    },
+  });
+
+  /* ---------------- 多选（n-checkbox 用布尔回调，判定仍走 batchSelectable） ---------------- */
+
+  function onRowCheck(u: UserRow, checked: boolean) {
+    if (!checked) {
+      selectedIds.value = selectedIds.value.filter((id) => id !== u.userId);
+      return;
+    }
+    if (!batchSelectable(u)) return;
+    if (!selectedIds.value.includes(u.userId)) selectedIds.value = [...selectedIds.value, u.userId];
+  }
+
+  function onSelectAllCheck(checked: boolean) {
+    selectedIds.value = checked ? selectableUsers.value.map((u) => u.userId) : [];
+  }
+
+  /* ---------------- 表格列 ---------------- */
+
+  const columns = computed<DataTableColumns<UserRow>>(() => {
+    /**
+     * 列宽按“整列最长内容”估算：等宽数字/字母约 7.6px 一个字符，
+     * 再加上单元格左右内边距（26px），保证整列按最长那一格收紧、各行能对齐。
+     */
+    const fit = (texts: string[], extra = 26) =>
+      Math.max(72, Math.ceil(Math.max(0, ...texts.map((t) => t.length)) * 7.6) + extra);
+
+    const rows = users.value;
+    const loginW = fit(rows.map((u) => u.loginDateTime || '-'));
+    const expireW = fit(rows.map((u) => u.expireDate || '-'));
+    // Roles：单元格里最多 3 个角色胶囊 + “+n”，列宽按最长的那一行胶囊收紧
+    const chipW = (t: string) => Math.ceil(t.length * 7.2) + 18;
+    const rolesW = Math.max(
+      150,
+      ...rows.map((u) => {
+        const codes = u.roleCodes || [];
+        const w =
+          codes.slice(0, 3).reduce((sum, c) => sum + chipW(c) + 4, 0) + (codes.length > 3 ? 34 : 0);
+        return Math.ceil(w) + 24;
+      })
+    );
+    // Operation：三个 tiny 图标按钮，每个约 24px
+    const opW = 104;
+
+    return [
+    {
+      key: '__select',
+      width: 44,
+      fixed: 'left',
+      align: 'center',
+      title: () =>
+        h(NCheckbox, {
+          checked: allSelectableSelected.value,
+          indeterminate: someSelected.value,
+          disabled: !selectableUsers.value.length,
+          onUpdateChecked: (v: boolean) => onSelectAllCheck(v),
+        }),
+      render: (row) =>
+        h(NCheckbox, {
+          checked: selectedIds.value.includes(row.userId),
+          disabled: !batchSelectable(row),
+          onUpdateChecked: (v: boolean) => onRowCheck(row, v),
+        }),
+    },
+    { title: 'Account', key: 'userAccount', width: 110, ellipsis: { tooltip: true } },
+    {
+      title: 'User Name',
+      key: 'username',
+      width: 165,
+      render: (row) =>
+        h(NSpace, { size: 4, align: 'center', inline: true, wrap: false }, {
+          default: () => [
+            h(
+              NButton,
+              {
+                text: true,
+                type: 'primary',
+                size: 'tiny',
+                title: '修改显示名称',
+                onClick: () => startUsernameEdit(row, `row-${row.userId}`),
+              },
+              { icon: () => h(NIcon, null, { default: () => h(CreateOutline) }) }
+            ),
+            h(NText, { ellipsis: { tooltip: true } }, { default: () => row.username }),
+          ],
+        }),
+    },
+    {
+      title: 'Status',
+      key: 'enabled',
+      width: 125,
+      render: (row) =>
+        h(NSpace, { size: 6, align: 'center', inline: true, wrap: false }, {
+          default: () => [
+            h(
+              NTag,
+              { size: 'small', bordered: false, type: row.enabled ? 'success' : 'error' },
+              { default: () => (row.enabled ? 'Enable' : 'Disable') }
+            ),
+            canToggle(row)
+              ? h(NSwitch, {
+                  size: 'small',
+                  value: row.enabled,
+                  onUpdateValue: () => onToggleEnabled(row),
+                })
+              : null,
+          ],
+        }),
+    },
+    {
+      title: 'Roles',
+      key: 'roleCodes',
+      width: rolesW,
+      render: (row) => {
+        const codes = row.roleCodes || [];
+        const editable = canEditRoles(row);
+        const editing = roleEditId.value === row.userId;
+        const hovered = roleHoverId.value === row.userId;
+        // 角色按权限从高到低排；单元格最多平铺 3 个胶囊，多出来的折成 “+n”
+        const sorted = sortRoleCodes(codes);
+        const shown = sorted.slice(0, 3);
+        const more = sorted.length - shown.length;
+
+        const cell = h(
+          'div',
+          {
+            class: `ace-roles-cell${editable ? ' is-editable' : ''}`,
+            onMouseenter: () => onRolesEnter(row),
+            onMouseleave: () => onRolesLeave(row),
+            onClick: editable ? () => openRoleEditor(row) : undefined,
+          },
+          [
+            ...shown.map((c) => h('span', { class: 'ace-role-chip' }, c)),
+            more > 0 ? h('span', { class: 'ace-role-chip is-more' }, `+${more}`) : null,
+            !codes.length ? h('span', { class: 'ace-roles-empty' }, editable ? '选择角色组' : '—') : null,
+          ]
+        );
+
+        // 展示态：三列铺开这个账号的全部角色（只读）
+        const viewPane = h('div', { class: 'ace-roles-pop__wrap' }, [
+          h(
+            'div',
+            { class: 'ace-roles-pop__grid' },
+            sorted.map((c) => h('span', { class: 'ace-role-chip' }, c))
+          ),
+        ]);
+
+        // 编辑态：三列胶囊点选，点 OK 才提交（与 Expire Date 一样是就地气泡，不是 dialog）
+        const editPane = h('div', { class: 'ace-roles-pop__wrap' }, [
+          h(
+            'div',
+            { class: 'ace-roles-pop__grid' },
+            roleOptionsFor(row).map((o) =>
+              h(
+                'span',
+                {
+                  class: [
+                    'ace-role-chip ace-roles-pop__pick',
+                    o.disabled ? 'is-locked' : '',
+                    roleDraft.value.includes(o.value) ? 'is-on' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' '),
+                  onClick: (e: MouseEvent) => {
+                    e.stopPropagation();
+                    toggleRoleDraft(o.value, row);
+                  },
+                },
+                o.label
+              )
+            )
+          ),
+          h('div', { class: 'ace-roles-pop__foot' }, [
+            h(
+              NButton,
+              {
+                size: 'tiny',
+                onClick: (e: MouseEvent) => {
+                  e.stopPropagation();
+                  closeRoleEditor(row);
+                },
+              },
+              { default: () => 'Cancel' }
+            ),
+            h(
+              NButton,
+              {
+                size: 'tiny',
+                type: 'primary',
+                onClick: (e: MouseEvent) => {
+                  e.stopPropagation();
+                  submitRoleEditor(row);
+                },
+              },
+              { default: () => 'OK' }
+            ),
+          ]),
+        ]);
+
+        return h(
+          NPopover,
+          {
+            trigger: 'manual',
+            show: editing || hovered,
+            raw: true,
+            showArrow: false,
+            placement: 'bottom-start',
+            style: 'max-width:340px',
+            onClickoutside: () => closeRoleEditor(row),
+            'onUpdate:show': (show: boolean) => {
+              if (!show) closeRoleEditor(row);
+            },
+          },
+          { trigger: () => cell, default: () => (editing ? editPane : viewPane) }
+        );
+      },
+    },
+    { title: 'Region', key: 'region', width: 90, ellipsis: { tooltip: true } },
+    { title: 'Login Time', key: 'loginDateTime', width: loginW },
+    {
+      title: 'Expire Date',
+      key: 'expireDate',
+      width: expireW,
+      render: (row) =>
+        canEditExpire(row)
+          ? h(
+              NPopover,
+              {
+                raw: true,
+                showArrow: false,
+                trigger: 'click',
+                placement: 'bottom-start',
+                show: expireEditing.value === row.userId,
+                'onUpdate:show': (show: boolean) => onExpireShow(row, show),
+              },
+              {
+                trigger: () =>
+                  h(NText, { class: 'ace-users__expire' }, { default: () => row.expireDate }),
+                default: () =>
+                  h('div', { class: 'ace-users__expire-editor' }, [
+                    h(NDatePicker, {
+                      ref: expirePickerRef,
+                      formattedValue: expireDraft.value,
+                      type: 'date',
+                      valueFormat: 'yyyy-MM-dd',
+                      // 不要底部按钮：点日历上的某一天就直接保存并关面板
+                      actions: null,
+                      style: 'width: 240px',
+                      'onUpdate:formattedValue': (v: string | null) => {
+                        expireDraft.value = v;
+                        if (v) void saveExpire(row);
+                      },
+                    }),
+                  ]),
+              }
+            )
+          : row.expireDate,
+    },
+    {
+      title: 'Operation',
+      key: '__operation',
+      width: opW,
+      fixed: 'right',
+      align: 'right',
+      render: (row) =>
+        h(NSpace, { size: 2, justify: 'end', inline: true, wrap: false }, {
+          default: () => [
+            h(
+              NButton,
+              { text: true, size: 'tiny', title: '查看明细', onClick: () => openDetail(row) },
+              { icon: () => h(NIcon, null, { default: () => h(CheckmarkOutline) }) }
+            ),
+            h(
+              NButton,
+              {
+                text: true,
+                size: 'tiny',
+                type: 'info',
+                title: '编辑资料',
+                onClick: () => router.push(`/users/profile/${row.userId}`),
+              },
+              { icon: () => h(NIcon, null, { default: () => h(CreateOutline) }) }
+            ),
+            canDelete(row)
+              ? h(
+                  NButton,
+                  { text: true, size: 'tiny', type: 'error', title: '删除账号', onClick: () => askDelete(row) },
+                  { icon: () => h(NIcon, null, { default: () => h(TrashOutline) }) }
+                )
+              : null,
+          ],
+        }),
+    },
+    ];
+  });
+
   onMounted(() => {
     loadList();
   });
 </script>
-
 <style lang="less" scoped>
-  /* 批量操作的弹窗内容会被 n-modal teleport 到 body，不在 .ace-users 内，
-     所以这些规则写在顶层、以 .ace-dialog 作前缀，不能嵌在页面容器里 */
-  .ace-dialog {
+    /* 批量弹窗内容会被 n-modal teleport 到 body，所以这些规则不挂在页面容器下 */
     .batch-hint {
       margin: 0 0 10px;
       font-size: 12px;
@@ -1206,7 +1464,7 @@
       overflow-y: auto;
       padding: 4px 8px;
       border: 1px solid #e2e8ea;
-      border-radius: 4px;
+      border-radius: 6px;
       background: #fbfdfe;
     }
 
@@ -1251,143 +1509,152 @@
         cursor: not-allowed;
       }
     }
-  }
 
-  /* 表格内的多选 checkbox */
-  .ace-users .batch-check {
-    width: 14px;
-    height: 14px;
-    margin: 0;
-    vertical-align: middle;
-    cursor: pointer;
-    accent-color: #4b9ccc;
+    .ace-users {
+      /* 只读遮罩要盖住整页内容区，所以容器本身得是定位上下文 */
+      position: relative;
 
-    &:disabled {
-      opacity: 0.4;
-      cursor: not-allowed;
-    }
-  }
+      /* 保存角色组期间的只读遮罩：整块发灰、吃掉所有点击（左侧菜单不在容器内） */
+      &__mask {
+        position: absolute;
+        inset: 0;
+        z-index: 9;
+        background: rgb(0 0 0 / 35%);
+        cursor: not-allowed;
+      }
 
-  /* 数值取自旧页 http://localhost:8088/ace/users/users.html 的 computed style */
-  .ace-users {
-    font-size: 13px;
-    color: #393939;
+      &__saving {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
 
-    .page-header {
-      margin-bottom: 12px;
-      padding-bottom: 16px;
-      border-bottom: 1px dotted #e2e2e2;
+      /* 卡片内表头加粗一点，与框架 demo 一致 */
+      &__card {
+        :deep(.n-data-table .n-data-table-th) {
+          font-weight: 600;
+        }
+      }
 
-      h1 {
-        margin: 0 8px;
-        font-size: 24px;
-        font-weight: 100;
-        line-height: 26.4px;
+      &__search {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 12px;
+        flex-wrap: wrap;
+      }
+
+      &__search-input {
+        width: 340px;
+        max-width: 100%;
+      }
+
+      /* 批量操作条 */
+      &__batch {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 12px;
+        padding: 7px 10px;
+        border: 1px solid #d7e6ee;
+        border-radius: 6px;
+        background: #f2f9fc;
+        font-size: 13px;
+        color: #393939;
+
+        /* 没勾选账号时整条只读：底色调淡，文字和控件不抢注意力，但结构仍可见 */
+        &.idle {
+          border-color: #e6ebee;
+          background: #f8fafb;
+          color: #9aa5ac;
+        }
+
+        &.idle .batch-count b {
+          color: #9aa5ac;
+        }
+      }
+
+      &__pager {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 12px;
+        margin-top: 12px;
+      }
+
+      &__pagesize {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        color: #6b6b6b;
+      }
+
+      &__pager-info {
+        margin-left: auto;
+        font-size: 12px;
+        color: #8a9499;
+      }
+
+      /* 明细抽屉 */
+      &__detail {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+
+      &__detail-head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      &__avatar {
+        width: 72px;
+        height: 72px;
+        border-radius: 8px;
+        object-fit: cover;
+      }
+
+      &__detail-name {
+        font-size: 16px;
+        font-weight: 600;
+      }
+
+      &__name-cell {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      &__roles {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+
+      &__roles-title {
+        font-size: 14px;
+        font-weight: 600;
         color: #2679b5;
       }
 
-      h1 small {
-        margin-left: 6px;
-        font-size: 14px;
-        font-weight: 400;
-        color: #8089a0;
+      &__roles-actions {
+        display: flex;
+        justify-content: flex-end;
       }
 
-      .icon-double-angle {
-        margin-right: 3px;
-        color: #aaa;
+      &__name-error {
+        margin: 8px 0 0;
+        font-size: 12px;
+        color: #c0392b;
       }
-    }
 
-    /* 搜索面板：旧页 col-sm-3 的 well */
-    .search-row {
-      padding: 0 12px;
-    }
-
-    .search-area {
-      box-sizing: border-box;
-      width: 25%;
-      margin-bottom: 20px;
-      padding: 9px;
-      border: 1px solid #d6e1ea;
-      border-radius: 0;
-      background: #ecf1f4;
-    }
-
-    @media (max-width: 767px) {
-      .search-area {
-        width: 100%;
+      &__expire {
+        border-bottom: 1px dashed #bbb;
+        cursor: pointer;
       }
-    }
-
-    .input-group {
-      display: flex;
-      width: 100%;
-    }
-
-    .form-control {
-      box-sizing: border-box;
-      flex: 1 1 auto;
-      min-width: 0;
-      height: 34px;
-      padding: 5px 4px 6px;
-      border: 1px solid #d5d5d5;
-      border-radius: 0;
-      background: #fff;
-      font-size: 14px;
-      line-height: 21px;
-      color: #858585;
-      outline: none;
-    }
-
-    .input-group-btn {
-      display: flex;
-      flex: 0 0 auto;
-    }
-
-    .input-group-btn .btn {
-      box-sizing: border-box;
-      width: 42px;
-      height: 34px;
-      margin: 0;
-      padding: 0;
-      border: 4px solid #abbac3;
-      border-radius: 0;
-      background: #abbac3;
-      color: #fff;
-      font-size: 13px;
-      cursor: pointer;
-
-      &:hover {
-        border-color: #9fb3bd;
-        background: #9fb3bd;
-      }
-    }
-
-    /* 批量操作条 */
-    .batch-bar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 8px;
-      margin: 0 0 10px;
-      padding: 7px 10px;
-      border: 1px solid #d7e6ee;
-      border-radius: 4px;
-      background: #f2f9fc;
-      font-size: 13px;
-      color: #393939;
-    }
-
-    /* 没勾选账号时整条只读：底色调淡，文字和控件不抢注意力，但结构仍可见 */
-    .batch-bar.idle {
-      border-color: #e6ebee;
-      background: #f8fafb;
-      color: #9aa5ac;
-    }
-
-    .batch-bar.idle .batch-count b {
-      color: #9aa5ac;
     }
 
     .batch-count b {
@@ -1400,7 +1667,7 @@
       background: #d7e6ee;
     }
 
-    /* 批量条里的状态三态开关：与列表 Status 列同一套药丸外观，混合态钮停中间 */
+    /* 批量条里的状态三态开关：药丸外观，混合态钮停中间 */
     .batch-status {
       display: inline-flex;
       align-items: center;
@@ -1412,206 +1679,12 @@
       color: #6b6b6b;
     }
 
-    .ace-switch.tri::before {
-      background: #468fcc;
-    }
-
-    .ace-switch.tri.off::before {
-      background: #9a9a9a;
-    }
-
-    .ace-switch.tri.mixed::before {
-      background: #aab8c2;
-    }
-
-    .ace-switch.tri.mixed::after {
-      right: 18px;
-      color: #7d8f9b;
-    }
-
-    /* 混合态两侧都藏着，钮停中间就表示「有开有关」 */
-    .ace-switch.tri.mixed .switch-yes,
-    .ace-switch.tri.mixed .switch-no {
-      visibility: hidden;
-    }
-
-    /* 只读态（没勾选）：开关变灰、钮停中间、不可点 */
-    .ace-switch.tri.idle {
-      cursor: not-allowed;
-    }
-
-    .ace-switch.tri.idle::before {
-      background: #dde3e7;
-    }
-
-    .ace-switch.tri.idle::after {
-      right: 18px;
-      background: #f4f6f8;
-      color: #b6c0c7;
-      box-shadow: none;
-    }
-
-    /* 表格 */
-    .table-wrap {
-      overflow-x: auto;
-    }
-
-    .table {
-      width: 100%;
-      min-width: 700px;
-      margin-bottom: 20px;
-      border: 1px solid #ddd;
-      border-collapse: collapse;
-      font-size: 13px;
-
-      th,
-      td {
-        padding: 8px;
-        border: 1px solid #ddd;
-        text-align: left;
-        vertical-align: top;
-      }
-
-      th {
-        border-top: 0;
-        border-bottom: 2px solid #ddd;
-        font-size: 13px;
-        font-weight: 700;
-        color: #707070;
-      }
-
-      th .ace-fa {
-        margin-right: 3px;
-        color: #999;
-      }
-
-      td {
-        color: #393939;
-      }
-
-      tbody tr:hover > td {
-        background: #f2f9fc;
-      }
-
-      .center {
-        text-align: center;
-      }
-
-      .detail-col {
-        width: 48px;
-        text-align: center;
-      }
-
-      /* 多选列：只占 checkbox 宽度 */
-      .select-col {
-        width: 1%;
-        padding-right: 4px;
-        padding-left: 6px;
-        text-align: center;
-        white-space: nowrap;
-      }
-
-      /* 时间列按"整列最长内容"定宽：nowrap 让单元格不折断，width:1% 让浏览器把这列收到
-         恰好容纳最长的那一条，auto 布局下同列所有行宽度一致，不会出现某行三行、某行一行的错位 */
-      .col-time {
-        width: 1%;
-        white-space: nowrap;
-      }
-
-      /* 操作列同理：按钮组不换行，宽度收到"整列最宽的按钮组"（权限不同按钮数不同，
-         有删除按钮的行会多一颗），所有行仍是同一列宽，右侧不会参差不齐 */
-      .col-actions {
-        width: 1%;
-        white-space: nowrap;
-      }
-
-      .text-muted {
-        color: #999;
-      }
-    }
-
-    .show-details-btn {
-      display: inline-block;
-      font-size: 18.2px;
-      line-height: 26px;
-      color: #69aa46;
-      text-decoration: none;
-    }
-
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-    }
-
-    /* 显示名铅笔 */
-    .edit-username {
-      margin-right: 4px;
-      font-size: 13px;
-      color: #478fca;
-      text-decoration: none;
-      opacity: 0.55;
-
-      &:hover {
-        opacity: 1;
-      }
-    }
-
-    .name-editor {
-      display: inline-flex;
-      align-items: center;
-
-      .name-editor-input {
-        box-sizing: border-box;
-        width: 60%;
-        min-width: 90px;
-        height: 26px;
-        padding: 2px 4px;
-        border: 1px solid #d5d5d5;
-        border-radius: 0;
-        font-size: 13px;
-        color: #858585;
-        outline: none;
-      }
-
-      .btn {
-        margin-left: 2px;
-      }
-    }
-
-    .name-editor-hint {
-      margin-top: 2px;
-      color: #dd5a43;
-      font-size: 12px;
-    }
-
-    /* 状态列：宽度锁死 + 不换行，避免 Enable/Disable 文字长短变化时整表重排 */
-    .status-cell {
-      width: 132px;
-      white-space: nowrap;
-    }
-
-    .status-text {
-      display: inline-block;
-      width: 56px;
-    }
-
-    .green strong {
-      color: #69aa46;
-    }
-
-    .red strong {
-      color: #dd5a43;
-    }
-
+    /* 三态/两态共用的药丸开关 */
     .ace-switch {
       position: relative;
       display: inline-block;
       width: 56px;
       height: 24px;
-      margin-left: 4px;
       vertical-align: middle;
       cursor: pointer;
 
@@ -1627,7 +1700,6 @@
         background: #468fcc;
       }
 
-      /* YES / NO 各自在药丸的左右半区居中，而不是靠一串空格凑位置 */
       .switch-yes,
       .switch-no {
         position: absolute;
@@ -1648,7 +1720,6 @@
         left: 22px;
       }
 
-      /* 只显示当前状态那一侧的文案：开=YES，关=NO，另一侧完全隐藏，免得从圆钮边漏出半个字母 */
       &:not(.off) .switch-no,
       &.off .switch-yes {
         visibility: hidden;
@@ -1678,540 +1749,48 @@
       &.off::after {
         right: 34px;
       }
-    }
 
-    /* 到期时间：x-editable 的虚线可编辑文本 */
-    .editable.expire {
-      display: inline-block;
-      padding: 1px 2px;
-      border-bottom: 1px dashed #bbb;
-      color: #393939;
-      cursor: pointer;
-    }
-
-    /* 操作按钮 */
-    .btn-group {
-      display: inline-flex;
-
-      .btn {
-        box-sizing: border-box;
-        height: 24px;
-        margin: 0 0 0 -1px;
-        padding: 3px 5px;
-        border: 1px solid transparent;
-        border-radius: 0;
-        font-size: 12px;
-        line-height: 16px;
-        color: #fff;
-        cursor: pointer;
-
-        &:first-child {
-          margin-left: 0;
-        }
+      &.tri::before {
+        background: #468fcc;
       }
 
-      .btn-success {
-        border-color: #7fae77;
-        background: #87b87f;
+      &.tri.off::before {
+        background: #9a9a9a;
       }
 
-      .btn-info {
-        border-color: #61a0c8;
-        background: #6fb3e0;
+      &.tri.mixed::before {
+        background: #aab8c2;
       }
 
-      .btn-danger {
-        border-color: #bb4b39;
-        background: #d15b47;
+      &.tri.mixed::after {
+        right: 18px;
+        color: #7d8f9b;
       }
 
-      .btn-warning {
-        border-color: #e08600;
-        background: #f89406;
+      &.tri.mixed .switch-yes,
+      &.tri.mixed .switch-no {
+        visibility: hidden;
       }
 
-      a {
-        color: #fff;
-        text-decoration: none;
+      &.tri.idle {
+        cursor: not-allowed;
       }
 
-      .white {
-        color: #fff;
-      }
-    }
-
-    .btn-xs {
-      box-sizing: border-box;
-      height: 24px;
-      padding: 2px 5px;
-      border: 1px solid transparent;
-      border-radius: 0;
-      font-size: 12px;
-      cursor: pointer;
-    }
-
-    .btn-xs.btn-success {
-      border-color: #7fae77;
-      background: #87b87f;
-      color: #fff;
-    }
-
-    .btn-xs.btn-default {
-      border-color: #ccc;
-      background: #fff;
-      color: #333;
-    }
-
-    /* 分页 */
-    .pager-row {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-start;
-    }
-
-    .pagination {
-      display: flex;
-      margin: 20px 0;
-      padding: 0;
-      list-style: none;
-
-      li {
-        a {
-          display: block;
-          margin-left: -1px;
-          padding: 6px 12px;
-          border: 1px solid #d4dfe3;
-          background: #fafafa;
-          font-size: 13px;
-          line-height: 1.4286;
-          color: #2283c5;
-          text-decoration: none;
-        }
-
-        &:first-child a {
-          margin-left: 0;
-        }
-
-        &.active a {
-          border-color: #6faed9;
-          background: #6faed9;
-          color: #fff;
-        }
-
-        &.disabled a {
-          color: #ddd;
-          cursor: default;
-        }
-      }
-    }
-
-    .page-size {
-      display: flex;
-      align-items: center;
-      margin: 20px 12px;
-      font-size: 13px;
-      color: #393939;
-
-      label {
-        margin-right: 6px;
+      &.tri.idle::before {
+        background: #dde3e7;
       }
 
-      select {
-        box-sizing: border-box;
-        height: 30px;
-        padding: 2px 3px;
-        border: 1px solid #d5d5d5;
-        border-radius: 0;
-        background: #fff;
-        font-size: 12px;
-        color: #393939;
+      &.tri.idle::after {
+        right: 18px;
+        background: #f4f6f8;
+        color: #b6c0c7;
+        box-shadow: none;
       }
     }
+  </style>
 
-    .pagination-info {
-      color: #777;
-      font-size: 13px;
-    }
-
-    /* 明细行 */
-    .detail-row > td {
-      padding: 8px;
-      border-top: 3px solid #d1e1ea;
-      background: #f1f6f8;
-    }
-
-    .table-detail {
-      display: flex;
-      flex-wrap: wrap;
-      padding: 12px;
-      border: 1px solid #dcebf7;
-      background: #fff;
-    }
-
-    .detail-avatar-col {
-      box-sizing: border-box;
-      width: 16.6667%;
-      min-width: 160px;
-      padding: 0 12px;
-      text-align: center;
-    }
-
-    .avatar-box {
-      display: inline-block;
-      padding: 4px;
-      border: 1px solid #ddd;
-      border-radius: 4px;
-      background: #fff;
-    }
-
-    .avatar-box img {
-      display: block;
-      width: 136px;
-      height: 150px;
-      object-fit: cover;
-      cursor: pointer;
-    }
-
-    .profile-ribbon {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      box-sizing: border-box;
-      width: 80%;
-      margin: 12px auto 0;
-      padding: 4px 10px 6px;
-      background: #3a87ad;
-      font-size: 14px;
-      line-height: 18.2px;
-      color: #fff;
-
-      .ribbon-dot {
-        margin-right: 5px;
-        font-size: 12px;
-        color: #b5e28a;
-      }
-    }
-
-    .detail-info-col {
-      box-sizing: border-box;
-      width: 58.3333%;
-      padding: 0 12px;
-    }
-
-    .profile-user-info {
-      border-top: 1px dotted #e1e8ed;
-    }
-
-    .profile-info-row {
-      display: flex;
-      border-bottom: 1px dotted #e1e8ed;
-      font-size: 13px;
-    }
-
-    .profile-info-name {
-      box-sizing: border-box;
-      width: 110px;
-      flex: 0 0 110px;
-      padding: 6px 10px 6px 4px;
-      background: #edf3f4;
-      text-align: right;
-      color: #336199;
-    }
-
-    .profile-info-value {
-      flex: 1 1 auto;
-      padding: 6px 4px 6px 12px;
-      color: #393939;
-      overflow-wrap: break-word;
-
-      .ace-fa.pin {
-        margin-right: 4px;
-        color: #f2a73d;
-      }
-    }
-
-    .edit-username.detail {
-      margin-right: 8px;
-    }
-
-    .detail-roles-col {
-      box-sizing: border-box;
-      position: relative;
-      width: 25%;
-      min-width: 240px;
-      padding: 0 12px;
-    }
-
-    .header.blue {
-      margin: 10px 0;
-      font-size: 18px;
-      font-weight: 100;
-      line-height: 28px;
-      color: #478fca;
-    }
-
-    .chosen {
-      position: relative;
-      width: 100%;
-    }
-
-    /* 无权改这个账号的角色组时：整块灰掉，鼠标提示不可编辑 */
-    .chosen.chosen-readonly .chosen-choices {
-      background: #f5f5f5;
-      border-color: #ddd;
-      cursor: not-allowed;
-    }
-
-    .chosen.chosen-readonly .search-choice-close {
-      display: none;
-    }
-
-    .chosen-choices {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      box-sizing: border-box;
-      min-height: 33px;
-      margin: 0;
-      padding: 4px 4px 0;
-      border: 1px solid #aaa;
-      border-radius: 3px;
-      background: #fff;
-      list-style: none;
-      cursor: text;
-    }
-
-    .search-choice {
-      position: relative;
-      margin: 0 5px 4px 0;
-      padding: 3px 20px 4px 5px;
-      border: 1px solid #aaa;
-      border-radius: 3px;
-      background: #eee;
-      font-size: 13px;
-      line-height: 14px;
-      color: #333;
-    }
-
-    .search-choice-close {
-      position: absolute;
-      top: 4px;
-      right: 4px;
-      font-size: 13px;
-      line-height: 1;
-      color: #999;
-      text-decoration: none;
-
-      &:hover {
-        color: #d15b47;
-      }
-    }
-
-    .chosen-search {
-      display: inline-block;
-      margin-bottom: 4px;
-
-      input {
-        width: 80px;
-        height: 22px;
-        padding: 0 2px;
-        border: 0;
-        background: transparent;
-        font-size: 13px;
-        outline: none;
-      }
-    }
-
-    .roles-submit {
-      margin: 10px 0 0;
-      text-align: right;
-
-      .btn {
-        box-sizing: border-box;
-        height: 34px;
-        padding: 4px 9px;
-        border: 4px solid #6fb3e0;
-        border-radius: 0;
-        background: #6fb3e0;
-        font-size: 13px;
-        line-height: 24px;
-        color: #fff;
-        cursor: pointer;
-
-        &:hover {
-          border-color: #4f99c6;
-          background: #4f99c6;
-        }
-
-        .ace-fa {
-          margin-right: 4px;
-        }
-      }
-    }
-
-    .expire-editor {
-      border: 1px solid #ccc;
-      border-radius: 4px;
-      background: #fff;
-      box-shadow: 0 5px 10px rgb(0 0 0 / 20%);
-    }
-
-    /* 暗色: 搜索面板/表格/分页/明细/资料卡都是硬编码的 light 配色 */
-    body.ace-dark & {
-      color: var(--ace-text);
-
-      .page-header {
-        border-bottom-color: var(--ace-border);
-
-        h1 small,
-        .icon-double-angle {
-          color: var(--ace-text-weak);
-        }
-      }
-
-      .search-area {
-        background: var(--ace-head-bg);
-        border-color: var(--ace-border);
-      }
-
-      .form-control {
-        background: transparent;
-        border-color: var(--ace-border);
-        color: var(--ace-text);
-      }
-
-      .table {
-        border-color: var(--ace-border);
-
-        th,
-        td {
-          border-color: var(--ace-border);
-        }
-
-        th {
-          border-bottom-color: var(--ace-border);
-          color: var(--ace-text);
-        }
-
-        th .ace-fa {
-          color: var(--ace-text-weak);
-        }
-
-        td {
-          color: var(--ace-text);
-        }
-
-        tbody tr:hover > td {
-          background: var(--ace-hover);
-        }
-
-        .text-muted {
-          color: var(--ace-text-weak);
-        }
-      }
-
-      .name-editor .name-editor-input {
-        background: transparent;
-        border-color: var(--ace-border);
-        color: var(--ace-text);
-      }
-
-      .btn-xs.btn-default {
-        background: var(--ace-head-bg);
-        border-color: var(--ace-border);
-        color: var(--ace-text);
-      }
-
-      .pagination li {
-        a {
-          border-color: var(--ace-border);
-          background: transparent;
-        }
-
-        &.disabled a {
-          color: var(--ace-text-weak);
-        }
-      }
-
-      .page-size {
-        color: var(--ace-text);
-
-        select {
-          background: transparent;
-          border-color: var(--ace-border);
-          color: var(--ace-text);
-        }
-      }
-
-      .pagination-info {
-        color: var(--ace-text-weak);
-      }
-
-      .detail-row > td {
-        border-top-color: var(--ace-border);
-        background: var(--ace-head-bg);
-      }
-
-      .table-detail {
-        background: var(--ace-surface);
-        border-color: var(--ace-border);
-      }
-
-      .avatar-box {
-        background: transparent;
-        border-color: var(--ace-border);
-      }
-
-      .profile-user-info {
-        border-top-color: var(--ace-border);
-      }
-
-      .profile-info-row {
-        border-bottom-color: var(--ace-border);
-      }
-
-      .profile-info-name {
-        background: var(--ace-head-bg);
-        color: var(--ace-link);
-      }
-
-      .chosen-choices {
-        background: transparent;
-        border-color: var(--ace-border);
-      }
-
-      .search-choice {
-        background: var(--ace-head-bg);
-        border-color: var(--ace-border);
-        color: var(--ace-text);
-      }
-
-      .expire-editor {
-        background: var(--ace-surface);
-        border-color: var(--ace-border);
-      }
-    }
-  }
-</style>
-
-<!-- 弹窗与 chosen 下拉都 teleport 到 body，拿不到 scoped 属性，只能写成非 scoped 规则 -->
+<!-- 弹窗内容会被 n-modal teleport 到 body，这几条写非 scoped 更稳 -->
 <style lang="less">
-  .ace-dialog {
-    .n-card-header {
-      padding: 15px 20px;
-      border-bottom: 1px solid #e5e5e5;
-    }
-
-    .n-card__content {
-      padding: 20px;
-    }
-
-    .n-card__footer {
-      padding: 15px 20px;
-      border-top: 1px solid #e5e5e5;
-    }
-  }
-
   .ace-dialog-body {
     font-size: 14px;
     color: #333;
@@ -2223,79 +1802,102 @@
     justify-content: flex-end;
   }
 
-  .chosen-drop {
-    box-sizing: border-box;
-    max-height: 240px;
-    margin: 0;
-    padding: 0;
-    overflow-y: auto;
-    border: 1px solid #aaa;
-    background: #fff;
-    list-style: none;
-    box-shadow: 0 4px 5px rgb(0 0 0 / 15%);
-    font-size: 13px;
-
-    li {
-      padding: 5px 6px;
-      color: #333;
-      cursor: pointer;
-
-      &:hover,
-      &.highlighted {
-        background: #3875d7;
-        color: #fff;
-      }
-
-      &.result-selected {
-        color: #ccc;
-      }
-
-      /* 级别不够授出这个角色：灰掉且不响应 hover */
-      &.result-disabled {
-        color: #bbb;
-        cursor: not-allowed;
-
-        &:hover {
-          background: #fff;
-          color: #bbb;
-        }
-      }
-    }
-
-    .no-results {
-      padding: 5px 6px;
-      color: #999;
-      cursor: default;
-      background: #fff;
-    }
-  }
-
-  /* 暗色: 弹窗卡片与 chosen 下拉(teleport 到 body, 只能走非 scoped 规则) */
-  body.ace-dark .ace-dialog {
-    .n-card-header {
-      border-bottom-color: var(--ace-border);
-    }
-
-    .n-card__footer {
-      border-top-color: var(--ace-border);
-    }
-  }
-
   body.ace-dark .ace-dialog-body {
     color: var(--ace-text);
   }
 
-  body.ace-dark .chosen-drop {
-    background: var(--ace-surface);
-    border-color: var(--ace-border);
+  /* ---- 行内 Roles 胶囊与气泡 ----
+     气泡内容会被 n-popover teleport 到 body，scoped 样式命中不了，所以放非 scoped 块 */
+  .ace-roles-cell {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 100%;
+    padding: 1px 0;
+    white-space: nowrap;
 
-    li {
-      color: var(--ace-text);
+    &.is-editable {
+      cursor: pointer;
+    }
+  }
+
+  .ace-role-chip {
+    display: inline-block;
+    padding: 0 8px;
+    border-radius: 10px;
+    background: #eef4f9;
+    color: #2b6a9b;
+    font-size: 12px;
+    line-height: 20px;
+    white-space: nowrap;
+
+    &.is-more {
+      padding: 0 6px;
+      background: #eef0f2;
+      color: #6b7780;
+    }
+  }
+
+  .ace-roles-empty {
+    font-size: 12px;
+    color: #a5b0b8;
+  }
+
+  .ace-roles-pop__wrap {
+    min-width: 232px;
+    padding: 9px 11px;
+    background: #fff;
+    border-radius: 6px;
+    box-shadow: 0 3px 12px rgb(0 0 0 / 12%);
+  }
+
+  .ace-roles-pop__grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+
+    .ace-role-chip {
+      text-align: center;
+    }
+  }
+
+  .ace-roles-pop__pick {
+    background: #f4f6f8;
+    color: #7b8a95;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.12s;
+
+    &:hover {
+      background: #e4edf5;
     }
 
-    .no-results {
-      background: transparent;
-      color: var(--ace-text-weak);
+    &.is-on {
+      background: #2679b5;
+      color: #fff;
+
+      &:hover {
+        background: #2b86c6;
+      }
     }
+
+    &.is-locked {
+      background: #f7f7f7;
+      color: #c2c9ce;
+      cursor: not-allowed;
+
+      &:hover {
+        background: #f7f7f7;
+      }
+    }
+  }
+
+  .ace-roles-pop__foot {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #f0f3f5;
   }
 </style>

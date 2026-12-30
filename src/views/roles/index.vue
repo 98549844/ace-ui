@@ -1,218 +1,176 @@
 <template>
-  <!-- 旧页 ace/modules/roles/roles.html：6 列角色表格 + 可折叠的新建角色面板 + 权限编辑弹窗。
-       数据来自 RolesApiController（/api/roles/*），行为与旧页一致。 -->
-  <n-config-provider :theme-overrides="aceDialogTheme">
-    <div class="ace-roles">
-      <div class="page-header">
-        <h1>
-          Roles
-          <small>
-            <i class="ace-fa icon-double-angle">&#xf101;</i>
-            Role list
-          </small>
-        </h1>
-      </div>
-
-      <div class="table-wrap">
-        <table class="table table-bordered table-hover">
-          <thead>
-            <tr>
-              <th>Role Description</th>
-              <th>Role code</th>
-              <th>Status</th>
-              <th>Action</th>
-              <th>Code</th>
-              <th>Operation</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="role in roles" :key="role.roleId">
-              <td>{{ role.roleName }}</td>
-              <td>{{ role.roleCode }}</td>
-              <td :class="role.status === 'ACTIVE' ? 'blue' : 'red'">{{ role.status }}</td>
-              <td>
-                <span v-for="p in role.permissions" :key="'a-' + p.action" class="perm-text">
-                  {{ p.action }}&nbsp;&nbsp;
-                </span>
-              </td>
-              <td>
-                <span v-for="p in role.permissions" :key="'c-' + p.action" class="blue perm-text">
-                  {{ p.permissionCode }}&nbsp;&nbsp;
-                </span>
-              </td>
-              <td>
-                <div class="btn-group">
-                  <button type="button" class="btn btn-xs btn-info" title="Update permission" @click="openPermissions(role)">
-                    <i class="ace-fa bigger-120">&#xf040;</i>
-                  </button>
-                  <button type="button" class="btn btn-xs btn-danger" title="Clean all permission" @click="askClear(role)">
-                    <i class="ace-fa bigger-120">&#xf014;</i>
-                  </button>
-                </div>
-              </td>
-            </tr>
-            <tr v-if="!roles.length && !loading">
-              <td colspan="6" class="center text-muted">No roles</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <div class="hr hr-24"></div>
-
-      <div class="widget-col">
-        <div class="widget-box" :class="{ collapsed: !createOpen }">
-          <div class="widget-header" @click="createOpen = !createOpen">
-            <h4 class="widget-title">
-              <i class="ace-fa widget-title-icon">&#xf067;</i>
-              Create New Role
-            </h4>
-            <div class="widget-toolbar">
-              <a href="#" @click.prevent.stop="createOpen = !createOpen">
-                <i v-if="createOpen" class="ace-fa">&#xf077;</i>
-                <i v-else class="ace-fa">&#xf078;</i>
-              </a>
-            </div>
-          </div>
-          <div v-show="createOpen" class="widget-body">
-            <div class="widget-main">
-              <form ref="createForm" class="form-horizontal" @submit.prevent="submitCreate">
-                <div class="form-group">
-                  <label class="control-label" for="roleCode">Role Code</label>
-                  <div class="control-input code-input">
-                    <input id="roleCode" v-model="form.roleCode" type="text" required placeholder="Role Code" />
-                  </div>
-                </div>
-
-                <div class="form-group">
-                  <label class="control-label" for="roleName">Role Description</label>
-                  <div class="control-input">
-                    <input id="roleName" v-model="form.roleName" type="text" required placeholder="Role Description" />
-                  </div>
-                </div>
-
-                <div class="form-checkboxes">
-                  <label v-for="item in createActions" :key="item.action" class="ace-check">
-                    <input v-model="form.actions" type="checkbox" :value="item.action" />
-                    <span class="lbl">{{ item.label }}</span>
-                  </label>
-                </div>
-
-                <div class="form-actions">
-                  <div class="actions-inner">
-                    <button type="submit" class="btn btn-info" :disabled="creating">
-                      <i class="ace-fa bigger-110">&#xf00c;</i>
-                      Submit
-                    </button>
-                    <button type="reset" class="btn btn-reset" @click.prevent="resetForm">
-                      <i class="ace-fa bigger-110">&#xf112;</i>
-                      Reset
-                    </button>
-                  </div>
-                </div>
-              </form>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- 旧页 #modal-table：深蓝标题条的权限编辑弹窗（旧页 jQuery 缺失无法打开，样式按模板还原） -->
-      <Teleport to="body">
-        <div v-if="permShow" class="ace-modal-overlay" @click.self="permShow = false">
-          <div class="ace-modal">
-            <div class="ace-modal-header">
-              <strong>Update {{ currentRole?.roleCode }} permission</strong>
-              <button type="button" class="close" @click="permShow = false"><span>&times;</span></button>
-            </div>
-            <div class="ace-modal-body">
-              <!-- 旧页没有这两项，按用户要求补：可改 Role description / Role code，
-                   权限开关是即时保存的，所以只有这两项变了 Submit 才可用 -->
-              <div class="ace-modal-form">
-                <div class="form-group">
-                  <label class="control-label" for="editRoleName">Role Description</label>
-                  <div class="control-input">
-                    <input id="editRoleName" v-model="editForm.roleName" type="text" placeholder="Role Description" />
-                  </div>
-                </div>
-                <div class="form-group">
-                  <label class="control-label" for="editRoleCode">Role code</label>
-                  <div class="control-input">
-                    <input id="editRoleCode" v-model="editForm.roleCode" type="text" placeholder="Role code" />
-                  </div>
-                </div>
-              </div>
-              <table class="table table-striped table-bordered table-hover">
-                <thead>
-                  <tr class="center">
-                    <th>Action</th>
-                    <th>Permission code</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="row in actionRows" :key="row.action">
-                    <td>
-                      <span class="action-name"><strong>{{ row.action }}</strong></span>
-                      <span
-                        class="ace-switch"
-                        :class="{ off: !isGranted(row.action) }"
-                        role="switch"
-                        :aria-checked="isGranted(row.action)"
-                        @click="onToggle(row.action)"
-                      >
-                        <span class="switch-yes">YES</span>
-                        <span class="switch-no">NO</span>
-                      </span>
-                    </td>
-                    <td :class="{ blue: isGranted(row.action) }">{{ row.code }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <div class="ace-modal-footer">
-              <button
-                type="button"
-                class="btn btn-sm btn-info"
-                :disabled="!canSubmitEdit"
-                @click="submitEdit"
-              >
-                <i class="ace-fa">&#xf00c;</i>
-                {{ savingEdit ? 'Saving...' : 'Submit' }}
-              </button>
-              <button type="button" class="btn btn-sm btn-close" @click="permShow = false">
-                <i class="ace-fa">&#xf00d;</i>
-                Close
-              </button>
-            </div>
-          </div>
-        </div>
-      </Teleport>
-
-      <!-- 旧页 artDialog：清空角色全部权限 -->
-      <n-modal v-model:show="showClear" preset="card" class="ace-dialog" style="width: 430px" title="Clean role all permission !">
-        <div class="ace-dialog-body">Are you confirm to CLEAN ALL PERMISSION ?</div>
-        <template #footer>
-          <div class="ace-dialog-actions">
-            <n-button @click="showClear = false">Cancel</n-button>
-            <n-button type="primary" :loading="clearing" @click="doClear">Confirm</n-button>
-          </div>
-        </template>
-      </n-modal>
-
-      <n-modal v-model:show="showAlert" preset="card" class="ace-dialog" style="width: 430px" :title="alertTitle">
-        <div class="ace-dialog-body">{{ alertContent }}</div>
-        <template #footer>
-          <div class="ace-dialog-actions">
-            <n-button type="primary" @click="showAlert = false">OK</n-button>
-          </div>
-        </template>
-      </n-modal>
+  <!-- 旧页 ace/modules/roles/roles.html 的功能（6 列清单 + 权限编辑 + 清空 + 新建角色），
+       换成框架自己的 naive 版式（n-card 页头 + 卡片表格 + 弹窗表单），数据接口不变（/api/roles/*）。 -->
+  <div class="ace-roles">
+    <div class="n-layout-page-header">
+      <n-card :bordered="false" title="角色权限管理">
+        角色与权限数据来自 <b>RolesApiController</b>（/api/roles/*），权限开关保存即时生效；清空权限仅 ADMIN 可执行。
+      </n-card>
     </div>
-  </n-config-provider>
+
+    <n-card :bordered="false" class="mt-4 ace-roles__card">
+      <div class="ace-roles__toolbar">
+        <n-button type="primary" @click="openCreate">
+          <template #icon>
+            <n-icon><AddOutline /></n-icon>
+          </template>
+          新增角色
+        </n-button>
+        <n-button quaternary circle title="刷新" :loading="loading" @click="loadList">
+          <template #icon>
+            <n-icon><RefreshOutline /></n-icon>
+          </template>
+        </n-button>
+      </div>
+
+      <n-data-table
+        :columns="columns"
+        :data="roles"
+        :loading="loading"
+        :row-key="rowKey"
+        :bordered="false"
+        :single-line="false"
+        :pagination="false"
+        :default-sort="{ columnKey: 'level', order: 'ascend' }"
+      />
+    </n-card>
+
+    <!-- 权限编辑：改 Role Description / Role code + 6 个 action 的开关（开关即时保存） -->
+    <n-modal
+      v-model:show="permShow"
+      preset="card"
+      class="ace-roles__modal"
+      style="width: 680px"
+      :title="`Update ${currentRole?.roleCode || ''} permission`"
+    >
+      <n-form label-placement="left" :label-width="120" size="small" class="ace-roles__form">
+        <n-form-item label="Role Description">
+          <n-input v-model:value="editForm.roleName" placeholder="Role Description" />
+        </n-form-item>
+        <n-form-item label="Role code">
+          <n-input v-model:value="editForm.roleCode" placeholder="Role code" />
+        </n-form-item>
+        <n-form-item label="Level">
+          <div class="ace-roles__level-row">
+            <n-input-number
+              v-model:value="editForm.level"
+              :min="1"
+              :step="5"
+              :precision="0"
+              style="width: 140px"
+              :disabled="!canEditLevel"
+            />
+            <div class="ace-roles__level-hint">
+              <div>数值越小权限越大</div>
+              <div class="ace-roles__level-hint-en">
+                (SYSTEM 100 / ADMIN 110 / MANAGER 120 / USER 130 / VIEWER 140)
+              </div>
+            </div>
+          </div>
+        </n-form-item>
+        <n-form-item v-if="!canEditLevel" label=" ">
+          <n-text type="warning" depth="1">{{ levelLockReason }}</n-text>
+        </n-form-item>
+      </n-form>
+
+      <n-data-table
+        :columns="permColumns"
+        :data="permRows"
+        :bordered="false"
+        :single-line="false"
+        :pagination="false"
+        size="small"
+        class="ace-roles__perm"
+      />
+
+      <template #footer>
+        <div class="ace-roles__modal-actions">
+          <n-button @click="permShow = false">Close</n-button>
+          <n-button type="primary" :disabled="!canSubmitEdit" :loading="savingEdit" @click="submitEdit">
+            Submit
+          </n-button>
+        </div>
+      </template>
+    </n-modal>
+
+    <!-- 新建角色：旧页折叠面板 → naive 弹窗表单，字段与勾选项保持一致 -->
+    <n-modal
+      v-model:show="createOpen"
+      preset="card"
+      class="ace-roles__modal"
+      style="width: 560px"
+      title="Create New Role"
+    >
+      <n-form ref="createFormRef" :model="form" :rules="createRules" label-placement="left" :label-width="130">
+        <n-form-item label="Role Code" path="roleCode">
+          <n-input v-model:value="form.roleCode" placeholder="Role Code" />
+        </n-form-item>
+        <n-form-item label="Role Description" path="roleName">
+          <n-input v-model:value="form.roleName" placeholder="Role Description" />
+        </n-form-item>
+        <n-form-item label="Permission">
+          <n-checkbox-group v-model:value="form.actions">
+            <n-space>
+              <n-checkbox v-for="item in createActions" :key="item.action" :value="item.action" :label="item.label" />
+            </n-space>
+          </n-checkbox-group>
+        </n-form-item>
+      </n-form>
+
+      <template #footer>
+        <div class="ace-roles__modal-actions">
+          <n-button @click="resetForm">Reset</n-button>
+          <n-button type="primary" :loading="creating" @click="submitCreate">Submit</n-button>
+        </div>
+      </template>
+    </n-modal>
+
+    <!-- 清空角色全部权限（旧页 artDialog） -->
+    <n-modal v-model:show="showClear" preset="card" style="width: 430px" title="Clean role all permission !">
+      <div class="ace-roles__dialog-body">
+        Are you confirm to CLEAN ALL PERMISSION of <b>{{ clearTarget?.roleCode }}</b> ?
+      </div>
+      <template #footer>
+        <div class="ace-roles__modal-actions">
+          <n-button @click="showClear = false">Cancel</n-button>
+          <n-button type="primary" :loading="clearing" @click="doClear">Confirm</n-button>
+        </div>
+      </template>
+    </n-modal>
+
+    <n-modal v-model:show="showAlert" preset="card" style="width: 430px" :title="alertTitle">
+      <div class="ace-roles__dialog-body">{{ alertContent }}</div>
+      <template #footer>
+        <div class="ace-roles__modal-actions">
+          <n-button type="primary" @click="showAlert = false">OK</n-button>
+        </div>
+      </template>
+    </n-modal>
+  </div>
 </template>
 
 <script lang="ts" setup>
-  import { computed, onMounted, reactive, ref } from 'vue';
+  import { computed, h, onMounted, reactive, ref } from 'vue';
+  import {
+    NButton,
+    NCheckbox,
+    NCheckboxGroup,
+    NDataTable,
+    NForm,
+    NFormItem,
+    NIcon,
+    NInput,
+    NInputNumber,
+    NModal,
+    NSpace,
+    NSwitch,
+    NTag,
+    NText,
+  } from 'naive-ui';
+  import type { DataTableColumns, FormInst, FormRules } from 'naive-ui';
+  import { AddOutline, CreateOutline, RefreshOutline, TrashOutline } from '@vicons/ionicons5';
   import { useUserStore } from '@/store/modules/user';
+  import { levelOfRoles, setRoleLevels } from '@/utils/authLevel';
   import {
     type RoleRow,
     clearRolePermissions,
@@ -221,7 +179,6 @@
     toggleRolePermission,
     updateRole,
   } from '@/api/roles';
-  import { aceDialogTheme } from '@/theme/ace';
 
   defineOptions({ name: 'RolesListPage' });
 
@@ -231,17 +188,135 @@
 
   const roles = ref<RoleRow[]>([]);
   const loading = ref(false);
+  const rowKey = (row: RoleRow) => row.roleId;
+
+  /**
+   * Code 列 auto fit：整列内容只有数字和空格，按最长字符串估宽即可。
+   * 14px 数字约 8.6px / 字符，再留 24px 单元格左右 padding 与 2px 余量。
+   */
+  function fitCodeColumnWidth(list: RoleRow[]) {
+    let maxChars = 'Code'.length;
+    list.forEach((row) => {
+      const text = (row.permissions || []).map((p) => p.permissionCode).join(' ');
+      if (text.length > maxChars) maxChars = text.length;
+    });
+    return Math.ceil(maxChars * 8.6) + 26;
+  }
 
   async function loadList() {
     loading.value = true;
     try {
-      roles.value = (await getRoleList()) || [];
+      const list = (await getRoleList()) || [];
+      // 高权限在前：level 数值越小权限越大，这里再兜底排一次（后端 findAllByLevel 已是升序）
+      roles.value = list
+        .slice()
+        .sort((a, b) => (a.level ?? Number.MAX_SAFE_INTEGER) - (b.level ?? Number.MAX_SAFE_INTEGER));
+      // 用后端返回的 level 刷新前端的级别表（改完 level 后按钮的禁用状态立即跟着变）
+      setRoleLevels(roles.value);
     } catch (e) {
       alertDialog('错误', e instanceof Error ? e.message : 'role list load failed');
     } finally {
       loading.value = false;
     }
   }
+
+  const columns = computed<DataTableColumns<RoleRow>>(() => [
+    { title: '角色名称', key: 'roleName', minWidth: 110, ellipsis: { tooltip: true } },
+    { title: 'Role Code', key: 'roleCode', width: 95, ellipsis: { tooltip: true } },
+    {
+      title: 'Level',
+      key: 'level',
+      width: 96,
+      sorter: (a: RoleRow, b: RoleRow) => (a.level ?? 999) - (b.level ?? 999),
+      // 数值越小权限越大，所以 level 越小的高亮成"高级"
+      render: (row: RoleRow) =>
+        row.level == null
+          ? h(NText, { depth: 3 }, { default: () => '—' })
+          : h(
+              NTag,
+              { size: 'small', bordered: false, type: row.level <= 110 ? 'success' : 'default' },
+              { default: () => String(row.level) }
+            ),
+    },
+    {
+      title: '状态',
+      key: 'status',
+      width: 80,
+      render: (row) =>
+        h(
+          NTag,
+          { size: 'small', bordered: false, type: row.status === 'ACTIVE' ? 'success' : 'error' },
+          { default: () => row.status }
+        ),
+    },
+    {
+      title: '权限',
+      key: 'actions',
+      minWidth: 160,
+      render: (row) => {
+        const list = row.permissions || [];
+        if (!list.length) return h(NText, { depth: 3 }, { default: () => '—' });
+        return h(NSpace, { size: 4, inline: false }, {
+          default: () =>
+            list.map((p) =>
+              h(NTag, { key: p.action, size: 'small', bordered: false, type: 'info' }, { default: () => p.action })
+            ),
+        });
+      },
+    },
+    {
+      title: 'Code',
+      key: 'permissionCode',
+      // auto fit：按整列最长内容（含表头）算宽度，保证 "4 2 1 3" 一行显示
+      width: fitCodeColumnWidth(roles.value),
+      render: (row) => {
+        const list = row.permissions || [];
+        if (!list.length) return h(NText, { depth: 3 }, { default: () => '—' });
+        return h(
+          NText,
+          {
+            type: 'info',
+            // 行内样式：NText 的 class 不进 scope，写在 scoped style 里会被摇掉，所以这里直给
+            style: 'white-space: nowrap; font-variant-numeric: tabular-nums;',
+          },
+          { default: () => list.map((p) => p.permissionCode).join(' ') }
+        );
+      },
+    },
+    {
+      title: '操作',
+      key: 'operation',
+      width: 150,
+      align: 'right',
+      render: (row) =>
+        h(NSpace, { size: 12, justify: 'end', inline: true, wrap: false }, {
+          default: () => [
+            h(
+              NButton,
+              { text: true, type: 'primary', title: 'Update permission', onClick: () => openPermissions(row) },
+              {
+                icon: () => h(NIcon, null, { default: () => h(CreateOutline) }),
+                default: () => '编辑',
+              }
+            ),
+            h(
+              NButton,
+              {
+                text: true,
+                type: 'error',
+                title: userStore.isAdmin ? 'Clean all permission' : '用户不是ADMIN, 不允许执行该操作',
+                disabled: !userStore.isAdmin,
+                onClick: () => askClear(row),
+              },
+              {
+                icon: () => h(NIcon, null, { default: () => h(TrashOutline) }),
+                default: () => '清空',
+              }
+            ),
+          ],
+        }),
+    },
+  ]);
 
   /* ---------------- 权限编辑弹窗 ---------------- */
 
@@ -257,23 +332,92 @@
 
   const permShow = ref(false);
   const currentRole = ref<RoleRow | null>(null);
+  const toggling = ref<string | null>(null);
 
-  /* 弹窗里可编辑的两个字段（权限开关是即时保存的，这两个要手动 Submit） */
-  const editForm = reactive({ roleCode: '', roleName: '' });
-  const editBaseline = reactive({ roleCode: '', roleName: '' });
+  const editForm = reactive<{ roleCode: string; roleName: string; level: number | null }>({
+    roleCode: '',
+    roleName: '',
+    level: null,
+  });
+  const editBaseline = reactive<{ roleCode: string; roleName: string; level: number | null }>({
+    roleCode: '',
+    roleName: '',
+    level: null,
+  });
   const savingEdit = ref(false);
+
+  /** 我的 rank（越大权限越高）；后端有护栏，这里只用于提前禁用输入框 */
+  const myRank = computed(() => levelOfRoles(userStore.roles || []));
+  /** 我的 DB level；10 段模型下 rank = 1000 - level */
+  const myLevel = computed(() => (myRank.value > 0 ? 1000 - myRank.value : null));
+
+  /** Level 输入框能否编辑：ADMIN 以上 + 不是 SYSTEM + 别改自己持有的角色 + 我的 level 已知 */
+  const canEditLevel = computed(() => {
+    const role = currentRole.value;
+    if (!role) return false;
+    if (!userStore.isAdmin) return false;
+    if (role.roleCode.toUpperCase() === 'SYSTEM') return false;
+    if ((userStore.roles || []).some((r) => String(r).toUpperCase() === role.roleCode.toUpperCase())) {
+      return false;
+    }
+    return myLevel.value !== null;
+  });
+
+  const levelLockReason = computed(() => {
+    const role = currentRole.value;
+    if (!role) return '';
+    if (!userStore.isAdmin) return '只有 ADMIN 及以上可以调整角色级别';
+    if (role.roleCode.toUpperCase() === 'SYSTEM') return 'SYSTEM 是最高级角色，级别不允许修改';
+    if ((userStore.roles || []).some((r) => String(r).toUpperCase() === role.roleCode.toUpperCase())) {
+      return '不能调整自己持有的角色（' + role.roleCode + '）的级别';
+    }
+    if (myLevel.value === null) return '无法确定你自己的级别，已锁定';
+    return '';
+  });
 
   const canSubmitEdit = computed(() => {
     if (savingEdit.value) return false;
     const code = editForm.roleCode.trim();
     const name = editForm.roleName.trim();
     if (!code || !name) return false;
-    return code !== editBaseline.roleCode || name !== editBaseline.roleName;
+    if (code !== editBaseline.roleCode || name !== editBaseline.roleName) return true;
+    return canEditLevel.value && editForm.level !== editBaseline.level;
   });
 
   function isGranted(action: string) {
     return !!currentRole.value?.permissions?.some((p) => p.action === action);
   }
+
+  /** 由 currentRole 派生：权限增删后表格自动重算，开关状态跟着刷新 */
+  const permRows = computed(() => actionRows.map((r) => ({ ...r, granted: isGranted(r.action) })));
+
+  const permColumns = computed<DataTableColumns<{ action: string; code: string; granted: boolean }>>(() => [
+    { title: 'Action', key: 'action', width: 160 },
+    {
+      title: 'Permission code',
+      key: 'code',
+      width: 160,
+      render: (row) => h(NText, { type: row.granted ? 'info' : undefined }, { default: () => row.code }),
+    },
+    {
+      title: 'Status',
+      key: 'granted',
+      render: (row) =>
+        h(NSpace, { size: 8, align: 'center', inline: false }, {
+          default: () => [
+            h(NSwitch, {
+              size: 'small',
+              value: row.granted,
+              loading: toggling.value === row.action,
+              onUpdateValue: () => onToggle(row.action),
+            }),
+            h(NText, { type: row.granted ? 'success' : undefined, depth: row.granted ? 1 : 3 }, {
+              default: () => (row.granted ? 'YES' : 'NO'),
+            }),
+          ],
+        }),
+    },
+  ]);
 
   function openPermissions(role: RoleRow) {
     currentRole.value = role;
@@ -281,6 +425,8 @@
     editForm.roleName = role.roleName;
     editBaseline.roleCode = role.roleCode;
     editBaseline.roleName = role.roleName;
+    editForm.level = role.level ?? null;
+    editBaseline.level = role.level ?? null;
     permShow.value = true;
   }
 
@@ -291,14 +437,21 @@
     const roleName = editForm.roleName.trim();
     savingEdit.value = true;
     try {
-      const saved = await updateRole(role.roleId, { roleCode, roleName });
+      // level 只在允许编辑且真的改过时才带上，避免触发后端护栏报错
+      const sendLevel =
+        canEditLevel.value && editForm.level !== editBaseline.level && editForm.level != null
+          ? editForm.level
+          : undefined;
+      const saved = await updateRole(role.roleId, { roleCode, roleName, level: sendLevel });
       const newCode = saved?.roleCode || roleCode;
       const newName = saved?.roleName || roleName;
       role.roleCode = newCode;
       role.roleName = newName;
+      role.level = saved?.level ?? role.level;
       editBaseline.roleCode = newCode;
       editBaseline.roleName = newName;
-      // 旧页式交互：先关弹窗，再提示成功，最后重新拉列表把记录刷成新值
+      editBaseline.level = role.level ?? null;
+      editForm.level = role.level ?? null;
       permShow.value = false;
       alertDialog('Success', `Role ${newCode} updated successfully`);
       await loadList();
@@ -311,24 +464,22 @@
 
   async function onToggle(action: string) {
     const role = currentRole.value;
-    if (!role) return;
+    if (!role || toggling.value) return;
+    toggling.value = action;
     try {
       const res = await toggleRolePermission(role.roleId, action);
       const list = role.permissions || [];
       if (res?.result) {
         if (!list.some((p) => p.action === action)) {
-          list.push({
-            permissionsId: 0,
-            permissionCode: res.pCode || '',
-            action,
-            enabled: true,
-          });
+          list.push({ permissionsId: 0, permissionCode: res.pCode || '', action, enabled: true });
         }
       } else {
         role.permissions = list.filter((p) => p.action !== action);
       }
     } catch (e) {
       alertDialog('错误', e instanceof Error ? e.message : 'update permission failed');
+    } finally {
+      toggling.value = null;
     }
   }
 
@@ -366,7 +517,7 @@
 
   const createOpen = ref(false);
   const creating = ref(false);
-  const createForm = ref<HTMLFormElement | null>(null);
+  const createFormRef = ref<FormInst | null>(null);
   const createActions = [
     { action: 'SELECT', label: 'select' },
     { action: 'UPDATE', label: 'update' },
@@ -374,17 +525,27 @@
     { action: 'DELETE', label: 'delete' },
   ];
   const form = reactive({ roleCode: '', roleName: '', actions: [] as string[] });
+  const createRules: FormRules = {
+    roleCode: { required: true, message: 'Role Code 不能为空', trigger: ['blur', 'input'] },
+    roleName: { required: true, message: 'Role Description 不能为空', trigger: ['blur', 'input'] },
+  };
+
+  function openCreate() {
+    resetForm();
+    createOpen.value = true;
+  }
 
   function resetForm() {
     form.roleCode = '';
     form.roleName = '';
     form.actions = [];
-    createForm.value?.reset();
+    createFormRef.value?.restoreValidation();
   }
 
   async function submitCreate() {
-    if (!form.roleCode.trim() || !form.roleName.trim()) {
-      alertDialog('Info', 'Role Description / Role Code 不能为空');
+    try {
+      await createFormRef.value?.validate();
+    } catch {
       return;
     }
     creating.value = true;
@@ -422,878 +583,70 @@
 </script>
 
 <style lang="less" scoped>
-  /* 数值取自旧页 http://localhost:8088/ace/roles.html 的 computed style */
   .ace-roles {
-    font-size: 13px;
-    color: #393939;
-
-    .page-header {
-      margin-bottom: 12px;
-      padding-bottom: 16px;
-      border-bottom: 1px dotted #e2e2e2;
-
-      h1 {
-        margin: 0 8px;
-        font-size: 24px;
-        font-weight: 100;
-        line-height: 26.4px;
-        color: #2679b5;
-      }
-
-      h1 small {
-        margin-left: 6px;
-        font-size: 14px;
-        font-weight: 400;
-        color: #8089a0;
-      }
-
-      .icon-double-angle {
-        margin-right: 3px;
-        color: #aaa;
-      }
-    }
-
-    /* 表格 */
-    .table-wrap {
-      overflow-x: auto;
-    }
-
-    .table {
-      width: 100%;
-      margin-bottom: 20px;
-      border: 1px solid #ddd;
-      border-collapse: collapse;
-      font-size: 13px;
-
-      th,
-      td {
-        padding: 8px;
-        border: 1px solid #ddd;
-        text-align: left;
-        vertical-align: top;
-      }
-
-      thead tr {
-        background: linear-gradient(#f8f8f8 0, #ececec 100%) repeat-x #f2f2f2;
-      }
-
-      th {
-        border-top: 0;
-        border-bottom: 2px solid #ddd;
-        font-weight: 700;
-        color: #707070;
-      }
-
-      td {
-        color: #393939;
-        line-height: 18.5714px;
-      }
-
-      td .perm-text {
-        white-space: normal;
-      }
-
-      td .blue.perm-text {
-        white-space: nowrap;
-      }
-
-      /* 旧页 td.blue / td.red 覆盖 td 自身颜色 */
-      td.blue {
-        color: #478fca;
-      }
-
-      td.red {
-        color: #dd5a43;
-      }
-
-      tbody tr:hover > td {
-        background: #f2f9fc;
-      }
-
-      .center {
-        text-align: center;
-      }
-
-      .text-muted {
-        color: #999;
-      }
-    }
-
-    .blue {
-      color: #478fca;
-    }
-
-    .red {
-      color: #dd5a43;
-    }
-
-    .perm-text {
-      /* 旧页 action/code 用 &nbsp;&nbsp; 分隔，窄屏可在 span 之间换行 */
-      white-space: normal;
-    }
-
-    /* 操作按钮 */
-    .btn-group {
-      display: inline-flex;
-
-      .btn {
-        box-sizing: border-box;
-        margin: 0 0 0 -1px;
-        padding: 3px 5px;
-        border: 1px solid transparent;
-        border-radius: 0;
-        font-size: 12px;
-        line-height: 18px;
-        color: #fff;
-        cursor: pointer;
-
-        &:first-child {
-          margin-left: 0;
-        }
-      }
-
-      .btn-info {
-        border-color: #61a0c8;
-        background: #6fb3e0;
-      }
-
-      .btn-danger {
-        border-color: #bb4b39;
-        background: #d15b47;
-      }
-
-      .btn i {
-        font-size: 14.4px;
-      }
-    }
-
-    /* 分割线 hr hr-24 */
-    .hr-24 {
-      margin: 24px 0;
-      border-top: 1px solid rgb(0 0 0 / 11%);
-    }
-
-    /* 旧页 col-xs-5 的宽度：所有宽度下都是 41.6667% */
-    .widget-col {
-      box-sizing: border-box;
-      width: 41.6667%;
-      padding: 0 12px;
-    }
-
-    .widget-box {
-      margin-bottom: 7px;
-      border: 1px solid #ccc;
-      border-radius: 0;
-      background: #fff;
-    }
-
-    .widget-header {
-      position: relative;
+    /* 工具条：新增按钮在左、刷新在右，与框架 demo 的表格标题位对齐 */
+    &__toolbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      box-sizing: border-box;
-      min-height: 38px;
-      padding: 0 0 0 12px;
-      background: linear-gradient(#fff 0, #eee 100%) repeat-x #f7f7f7;
-      color: #669fc7;
-      cursor: pointer;
-      user-select: none;
+      margin-bottom: 12px;
+    }
 
-      .widget-title {
-        margin: 0;
-        font-size: 18px;
-        font-weight: 400;
-        line-height: 36px;
-        color: #669fc7;
-      }
-
-      .widget-title-icon {
-        margin-right: 5px;
-        font-size: 14px;
-      }
-
-      .widget-toolbar {
-        padding-right: 12px;
-
-        a {
-          color: #a0b4c9;
-          text-decoration: none;
-        }
+    &__card {
+      :deep(.n-data-table .n-data-table-th) {
+        font-weight: 600;
       }
     }
 
-    .widget-box.collapsed .widget-body {
-      display: none;
+    /* 弹窗：权限表上留一点间隙，底部按钮右对齐 */
+    &__perm {
+      margin-top: 4px;
     }
 
-    .widget-main {
-      padding: 12px;
+    &__modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
     }
 
-    /* 表单 */
-    .form-group {
+    &__dialog-body {
+      font-size: 14px;
+      line-height: 22px;
+    }
+
+    /* Level 输入 + 提示文字同一行：输入框定宽，提示占剩余宽度并可换行 */
+    &__level-row {
       display: flex;
       align-items: flex-start;
-      margin: 0 0 15px;
-
-      .control-label {
-        box-sizing: border-box;
-        flex: 0 0 25%;
-        padding-top: 7px;
-        font-size: 14px;
-        font-weight: 400;
-        line-height: 21px;
-        color: #393939;
-        text-align: right;
-      }
-
-      .control-input {
-        flex: 1 1 auto;
-        min-width: 0;
-        padding: 0 12px;
-
-        &.code-input input {
-          width: 41.6667%;
-        }
-
-        input {
-          box-sizing: border-box;
-          width: 100%;
-          padding: 5px 4px 6px;
-          border: 1px solid #d5d5d5;
-          border-radius: 0;
-          background: #fff;
-          font-size: 14px;
-          line-height: 21px;
-          color: #858585;
-          outline: none;
-
-          &::placeholder {
-            color: #999;
-          }
-        }
-      }
+      gap: 12px;
+      width: 100%;
     }
 
-    /* Ace 复选框：16px 方框 + FontAwesome 对勾 */
-    .form-checkboxes {
-      margin-top: 7px;
-
-      .ace-check {
-        display: block;
-        box-sizing: border-box;
-        height: 21px;
-        min-height: 21px;
-        margin-bottom: 7.5px;
-        font-size: 14px;
-        line-height: 21px;
-        cursor: pointer;
-
-        input {
-          position: absolute;
-          width: 1px;
-          height: 1px;
-          opacity: 0;
-        }
-
-        .lbl {
-          display: inline-block;
-          min-height: 18px;
-          font-size: 14px;
-          line-height: 20px;
-          vertical-align: middle;
-
-          &::before {
-            content: '\f00c';
-            display: inline-block;
-            box-sizing: border-box;
-            width: 16px;
-            height: 16px;
-            margin-right: 4px;
-            border: 1px solid #c8c8c8;
-            border-radius: 0;
-            background: #fafafa;
-            color: transparent;
-            font-family: FontAwesomeLegacy, sans-serif;
-            font-size: 12px;
-            line-height: 14px;
-            text-align: center;
-            vertical-align: middle;
-          }
-        }
-
-        input:checked + .lbl::before {
-          border-color: #32a3ce;
-          color: #32a3ce;
-        }
-      }
-    }
-
-    .form-actions {
-      margin: 20px 0;
-      padding: 19px 20px 20px;
-      border-top: 1px solid #e5e5e5;
-      background: #f5f5f5;
-
-      /* 旧页 .col-md-offset-3.col-md-9 包裹按钮 */
-      .actions-inner {
-        margin-left: 25%;
-        padding: 0 12px;
-      }
-    }
-
-    /* 旧页用 bootstrap 栅格：<768px 时 label/input 竖排、按钮不再偏移 */
-    @media (max-width: 767px) {
-      .form-group {
-        display: block;
-
-        .control-label {
-          display: block;
-          padding: 0 0 4px;
-          text-align: left;
-        }
-
-        .control-input {
-          padding: 0;
-
-          &.code-input input {
-            width: 100%;
-          }
-        }
-      }
-
-      .form-actions .actions-inner {
-        margin-left: 0;
-        padding: 0;
-      }
-    }
-
-    .btn {
-      box-sizing: border-box;
-      padding: 6px 12px;
-      border-radius: 0;
-      font-size: 14px;
+    &__level-hint {
+      font-size: 12px;
       line-height: 20px;
-      color: #fff;
-      cursor: pointer;
-
-      .ace-fa {
-        margin-right: 3px;
-        font-size: 15.4px;
-        vertical-align: middle;
-      }
+      flex: 1 1 auto;
+      min-width: 0;
+      color: var(--ace-text-3, #9aa0aa);
     }
 
-    .btn-info {
-      border: 5px solid #6fb3e0;
-      background: #6fb3e0;
-
-      &:hover {
-        border-color: #4f99c6;
-        background: #4f99c6;
-      }
+    /* 英文档位说明固定一行：字号再收一档，且不折行 */
+    &__level-hint-en {
+      font-size: 11px;
+      line-height: 18px;
+      white-space: nowrap;
+      letter-spacing: -0.1px;
     }
 
-    .btn-reset {
-      margin-left: 23.7px;
-      border: 5px solid #abbac3;
-      background: #abbac3;
-
-      &:hover {
-        border-color: #8b9aa3;
-        background: #8b9aa3;
-      }
+    :deep(.n-modal .n-card__content) {
+      font-size: 14px;
     }
+  }
 
-    .btn-sm {
-      padding: 4px 9px;
-      border-width: 4px;
-      font-size: 13px;
-    }
-
-    /* 暗色: 表格/widget 卡片/表单/操作条都是硬编码的 light 配色 */
-    body.ace-dark & {
+  /* 暗色：页头说明与表格间隙用项目变量兜底 */
+  body.ace-dark .ace-roles {
+    &__dialog-body {
       color: var(--ace-text);
-
-      .page-header {
-        border-bottom-color: var(--ace-border);
-
-        h1 small,
-        .icon-double-angle {
-          color: var(--ace-text-weak);
-        }
-      }
-
-      .hr-24 {
-        border-top-color: var(--ace-border);
-      }
-
-      .table {
-        border-color: var(--ace-border);
-
-        th,
-        td {
-          border-color: var(--ace-border);
-        }
-
-        thead tr {
-          background: var(--ace-head-bg);
-        }
-
-        th {
-          border-bottom-color: var(--ace-border);
-          color: var(--ace-text);
-        }
-
-        td {
-          color: var(--ace-text);
-        }
-
-        tbody tr:hover > td {
-          background: var(--ace-hover);
-        }
-
-        .text-muted {
-          color: var(--ace-text-weak);
-        }
-      }
-
-      .widget-box {
-        background: var(--ace-surface);
-        border-color: var(--ace-border);
-      }
-
-      .widget-header {
-        background: var(--ace-head-bg);
-        border-bottom: 1px solid var(--ace-border);
-      }
-
-      .form-group {
-        .control-label {
-          color: var(--ace-text);
-        }
-
-        .control-input input {
-          background: transparent;
-          border-color: var(--ace-border);
-          color: var(--ace-text);
-
-          &::placeholder {
-            color: var(--ace-text-weak);
-          }
-        }
-      }
-
-      .form-checkboxes .ace-check .lbl::before {
-        background: var(--ace-head-bg);
-        border-color: var(--ace-border);
-      }
-
-      .form-actions {
-        background: var(--ace-head-bg);
-        border-top-color: var(--ace-border);
-      }
     }
-  }
-
-  /* 权限弹窗内容 teleport 到 body，样式写在这里(非 scoped 见下) */
-</style>
-
-<!-- Teleport 到 body 的弹窗拿不到 scoped 属性，单独写非 scoped 规则 -->
-<style lang="less">
-  .ace-modal-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 2050;
-    overflow-y: auto;
-    background: rgb(0 0 0 / 35%);
-
-    .ace-modal {
-      box-sizing: border-box;
-      width: 600px;
-      max-width: calc(100vw - 20px);
-      margin: 30px auto;
-      border: 1px solid rgb(0 0 0 / 20%);
-      border-radius: 0;
-      background: #fff;
-    }
-
-    .ace-modal-header {
-      position: relative;
-      padding: 0 0 0 12px;
-      background: #307ecc;
-      color: #fff;
-      line-height: 38px;
-
-      strong {
-        font-size: 14px;
-        font-weight: 700;
-        color: #fff;
-      }
-
-      .close {
-        position: absolute;
-        top: 0;
-        right: 8px;
-        padding: 0;
-        border: 0;
-        background: transparent;
-        color: #000;
-        font-size: 32px;
-        line-height: 38px;
-        opacity: 0.45;
-        cursor: pointer;
-
-        span {
-          color: #fff;
-        }
-
-        &:hover {
-          opacity: 0.8;
-        }
-      }
-    }
-
-    .ace-modal-body {
-      padding: 0;
-
-      /* 新增的 Role description / Role code 编辑区（旧页没有，按表单风格补） */
-      .ace-modal-form {
-        padding: 12px 12px 2px;
-        border-bottom: 1px solid #ddd;
-
-        .form-group {
-          display: flex;
-          align-items: flex-start;
-          margin: 0 0 10px;
-        }
-
-        .control-label {
-          box-sizing: border-box;
-          flex: 0 0 130px;
-          padding-top: 7px;
-          font-size: 14px;
-          font-weight: 400;
-          line-height: 21px;
-          color: #393939;
-          text-align: right;
-        }
-
-        .control-input {
-          flex: 1 1 auto;
-          min-width: 0;
-          padding-left: 12px;
-
-          input {
-            box-sizing: border-box;
-            width: 100%;
-            padding: 5px 4px 6px;
-            border: 1px solid #d5d5d5;
-            border-radius: 0;
-            background: #fff;
-            font-size: 14px;
-            line-height: 21px;
-            color: #858585;
-            outline: none;
-
-            &:focus {
-              border-color: #6fb3e0;
-            }
-          }
-        }
-      }
-
-      .table {
-        width: 100%;
-        margin-bottom: 0;
-        border: 1px solid #ddd;
-        border-top: 0;
-        border-collapse: collapse;
-        font-size: 13px;
-
-        th,
-        td {
-          padding: 8px;
-          border: 1px solid #ddd;
-          text-align: left;
-          vertical-align: top;
-        }
-
-        td {
-          color: #393939;
-        }
-
-        thead th {
-          font-weight: 700;
-          color: #707070;
-        }
-
-        thead tr {
-          background: linear-gradient(#f8f8f8 0, #ececec 100%) repeat-x #f2f2f2;
-        }
-
-        tbody tr:nth-child(odd) > td {
-          background: #f9f9f9;
-        }
-
-        tbody tr:hover > td {
-          background: #f5f5f5;
-        }
-      }
-
-      .action-name {
-        display: inline-block;
-        width: 56px;
-        margin-right: 4px;
-        font-size: 13px;
-        line-height: 24px;
-        vertical-align: middle;
-      }
-
-      .blue {
-        color: #478fca;
-      }
-
-      td.blue {
-        color: #478fca;
-      }
-    }
-
-    .ace-modal-footer {
-      padding: 12px 15px 14px;
-      border-top: 1px solid #e4e9ee;
-      background: #eff3f8;
-      text-align: right;
-
-      /* 旧页 footer 按钮：btn-sm btn-info（新增的 Submit 同款，Close 用 btn 默认灰白） */
-      .btn {
-        box-sizing: border-box;
-        padding: 4px 9px;
-        border: 4px solid #6fb3e0;
-        border-radius: 0;
-        background: #6fb3e0;
-        font-size: 13px;
-        line-height: 18px;
-        color: #fff;
-        cursor: pointer;
-
-        .ace-fa {
-          margin-right: 3px;
-          font-size: 13px;
-        }
-
-        &:hover {
-          border-color: #4f99c6;
-          background: #4f99c6;
-        }
-
-        &.btn-close {
-          padding: 7px 12px;
-          border: 1px solid #ccc;
-          background: #fff;
-          color: #333;
-
-          &:hover {
-            border-color: #adadad;
-            background: #ebebeb;
-          }
-        }
-
-        &:disabled,
-        &[disabled] {
-          border-color: #6fb3e0;
-          background: #6fb3e0;
-          opacity: 0.65;
-          cursor: not-allowed;
-        }
-
-        &.btn-close:disabled {
-          border-color: #ccc;
-          background: #fff;
-        }
-      }
-
-      .btn + .btn {
-        margin-left: 6px;
-      }
-    }
-
-    /* Ace 开关（与 Users 列表同一套外观）：只显示当前状态那一侧文案 */
-    .ace-switch {
-      position: relative;
-      display: inline-block;
-      width: 56px;
-      height: 24px;
-      margin-left: 4px;
-      vertical-align: middle;
-      cursor: pointer;
-
-      &::before {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 0;
-        box-sizing: border-box;
-        width: 56px;
-        height: 24px;
-        border-radius: 12px;
-        background: #468fcc;
-      }
-
-      .switch-yes,
-      .switch-no {
-        position: absolute;
-        top: 0;
-        width: 34px;
-        color: #fff;
-        font-size: 12px;
-        line-height: 24px;
-        text-align: center;
-        pointer-events: none;
-      }
-
-      .switch-yes {
-        left: 0;
-      }
-
-      .switch-no {
-        left: 22px;
-      }
-
-      &:not(.off) .switch-no,
-      &.off .switch-yes {
-        visibility: hidden;
-      }
-
-      &::after {
-        content: 'III';
-        position: absolute;
-        top: 2px;
-        right: 2px;
-        width: 20px;
-        height: 20px;
-        border-radius: 100%;
-        background: #fff;
-        box-shadow: 0 1px 1px 1px rgb(0 0 0 / 30%);
-        color: #468fcc;
-        font-size: 11px;
-        line-height: 20px;
-        text-align: center;
-        transition: right 0.15s;
-      }
-
-      &.off::before {
-        background: #9a9a9a;
-      }
-
-      &.off::after {
-        right: 34px;
-      }
-    }
-  }
-
-  .ace-dialog {
-    .n-card-header {
-      padding: 15px 20px;
-      border-bottom: 1px solid #e5e5e5;
-    }
-
-    .n-card__content {
-      padding: 20px;
-    }
-
-    .n-card__footer {
-      padding: 15px 20px;
-      border-top: 1px solid #e5e5e5;
-    }
-  }
-
-  .ace-dialog-body {
-    font-size: 14px;
-    color: #333;
-  }
-
-  .ace-dialog-actions {
-    display: flex;
-    gap: 8px;
-    justify-content: flex-end;
-  }
-
-  /* 暗色: 权限弹窗/确认框都 teleport 到 body, 只能写非 scoped 规则 */
-  body.ace-dark .ace-modal {
-    background: var(--ace-surface);
-    border-color: var(--ace-border);
-  }
-
-  body.ace-dark .ace-modal-body {
-    .ace-modal-form {
-      border-bottom-color: var(--ace-border);
-
-      .control-label {
-        color: var(--ace-text);
-      }
-
-      .control-input input {
-        background: transparent;
-        border-color: var(--ace-border);
-        color: var(--ace-text);
-      }
-    }
-
-    .table {
-      border-color: var(--ace-border);
-
-      th,
-      td {
-        border-color: var(--ace-border);
-        color: var(--ace-text);
-      }
-
-      thead th {
-        color: var(--ace-text);
-      }
-
-      thead tr {
-        background: var(--ace-head-bg);
-      }
-
-      tbody tr:nth-child(odd) > td {
-        background: var(--ace-head-bg);
-      }
-
-      tbody tr:hover > td {
-        background: var(--ace-hover);
-      }
-    }
-  }
-
-  body.ace-dark .ace-modal-footer {
-    background: var(--ace-head-bg);
-    border-top-color: var(--ace-border);
-
-    .btn.btn-close {
-      background: transparent;
-      border-color: var(--ace-border);
-      color: var(--ace-text);
-
-      &:hover {
-        background: var(--ace-hover);
-      }
-    }
-  }
-
-  body.ace-dark .ace-dialog {
-    .n-card-header {
-      border-bottom-color: var(--ace-border);
-    }
-
-    .n-card__footer {
-      border-top-color: var(--ace-border);
-    }
-  }
-
-  body.ace-dark .ace-dialog-body {
-    color: var(--ace-text);
   }
 </style>

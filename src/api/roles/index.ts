@@ -18,6 +18,8 @@ export interface RoleRow {
   roleCode: string;
   roleName: string;
   status: string;
+  /** 权限级别：数值越小权限越大（100 SYSTEM / 110 ADMIN / 120 MANAGER / 130 USER / 140 VIEWER） */
+  level?: number | null;
   permissions: RolePermission[];
 }
 
@@ -62,9 +64,11 @@ export function createRole(payload: CreateRolePayload) {
 export interface UpdateRolePayload {
   roleCode: string;
   roleName: string;
+  /** 权限级别：数值越小权限越大；不传表示不改 */
+  level?: number;
 }
 
-/** 修改角色描述/编码（权限弹窗里的两个输入框，权限开关本身是即时保存的） */
+/** 修改角色描述/编码/级别（权限弹窗里的输入框，权限开关本身是即时保存的） */
 export function updateRole(roleId: number, payload: UpdateRolePayload) {
   return Alova.Put<RoleRow>(`/api/roles/${roleId}`, payload);
 }

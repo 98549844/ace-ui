@@ -31,6 +31,8 @@ export interface RoleItem {
   roleId: number;
   roleCode: string;
   roleName: string;
+  /** 权限级别：数值越小权限越大（100 SYSTEM / 110 ADMIN / ...） */
+  level?: number | null;
 }
 
 export interface CurrentUserItem {
