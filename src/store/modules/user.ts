@@ -5,6 +5,7 @@ import { ACCESS_TOKEN, CURRENT_USER, IS_SCREENLOCKED } from '@/store/mutation-ty
 import { getUserInfoApi, loginApi, logoutApi } from '@/api/auth';
 import type { CurrentUser, LoginParams, PermissionItem } from '@/api/auth';
 import { storage, sessionStore } from '@/utils/Storage';
+import { ROLE_LEVEL, levelOfRoles } from '@/utils/authLevel';
 
 /**
  * 当前用户信息。
@@ -54,9 +55,17 @@ export const useUserStore = defineStore({
     getUserInfo(): UserInfoType {
       return this.info;
     },
-    /** ADMIN 门控：旧页面用 currentUser.roleGroup.contains('ADMIN') 判断 */
+    /**
+     * ADMIN 门控。旧写法是 roleGroup.contains('ADMIN') / roles.some(includes('ADMIN'))，
+     * 那个写法会漏掉 SYSTEM（最高级反而不算 ADMIN），也可能被 "SUPER_ADMIN" 之类的子串误命中。
+     * 统一按五级模型比级别：>= ADMIN 即true（SYSTEM 自然包含）。
+     */
     isAdmin(): boolean {
-      return this.roles.some((role) => role.toUpperCase().includes('ADMIN'));
+      return levelOfRoles(this.roles) >= ROLE_LEVEL.ADMIN;
+    },
+    /** 当前账号级别（L5 SYSTEM ~ L0 DISABLE），无角色返回 -1 */
+    getLevel(): number {
+      return levelOfRoles(this.roles);
     },
   },
   actions: {

@@ -125,6 +125,7 @@
 
                 <td>
                   <n-popover
+                    v-if="canEditExpire(u)"
                     raw
                     :show-arrow="false"
                     trigger="click"
@@ -145,6 +146,7 @@
                       />
                     </div>
                   </n-popover>
+                  <span v-else>{{ u.expireDate }}</span>
                 </td>
 
                 <td>
@@ -258,6 +260,7 @@
 
                       <n-popover
                         raw
+                        :disabled="!canEditRoles(u)"
                         :show-arrow="false"
                         trigger="click"
                         placement="bottom-start"
@@ -265,7 +268,7 @@
                         @update:show="onChosenShow(u, $event)"
                       >
                         <template #trigger>
-                          <div class="chosen">
+                          <div class="chosen" :class="{ 'chosen-readonly': !canEditRoles(u) }">
                             <ul class="chosen-choices">
                               <li v-for="code in selectedRoles[u.userId] || []" :key="code" class="search-choice">
                                 {{ code }}
@@ -282,7 +285,10 @@
                             v-for="r in filteredRoles"
                             :key="r.roleCode"
                             class="active-result"
-                            :class="{ 'result-selected': (selectedRoles[u.userId] || []).includes(r.roleCode) }"
+                            :class="{
+                              'result-selected': (selectedRoles[u.userId] || []).includes(r.roleCode),
+                              'result-disabled': !canGrantCode(r.roleCode),
+                            }"
                             @click="toggleRoleCode(u, r.roleCode)"
                           >
                             {{ r.roleCode }}
@@ -292,7 +298,12 @@
                       </n-popover>
 
                       <p class="roles-submit">
-                        <button type="button" class="btn btn-sm btn-info" @click="saveRoles(u)">
+                        <button
+                          type="button"
+                          class="btn btn-sm btn-info"
+                          :disabled="!canEditRoles(u)"
+                          @click="saveRoles(u)"
+                        >
                           <i class="ace-fa">&#xf0c7;</i>
                           update
                         </button>
@@ -375,6 +386,7 @@
     updateUsername,
   } from '@/api/users';
   import { aceDialogTheme } from '@/theme/ace';
+  import { ROLE_LEVEL, levelOfRoles } from '@/utils/authLevel';
 
   defineOptions({ name: 'UsersListPage' });
 
@@ -404,7 +416,16 @@
     { value: 0, label: 'ALL' },
   ];
 
-  const isAdmin = computed(() => /ADMIN/.test(currentUser.value.roleGroup || ''));
+  /**
+   * 级别判定统一走 authLevel（与后端 UserRoleLevel 一致），不要再用 /ADMIN/.test(roleGroup)：
+   * 子串匹配会误判 "SUPER_ADMIN"，也会漏掉 SYSTEM。
+   * currentUser 里只有 roleGroup 这个逗号派生串，没有 roles 数组。
+   */
+  const myLevel = computed(() => levelOfRoles(String(currentUser.value.roleGroup || '').split(',')));
+  /** MANAGER 及以上：能看列表、能停用比自己低级的账号 */
+  const isManager = computed(() => myLevel.value >= ROLE_LEVEL.MANAGER);
+  /** ADMIN 及以上：能改角色、删账号、改过期时间 */
+  const isAdmin = computed(() => myLevel.value >= ROLE_LEVEL.ADMIN);
 
   const pageWindow = computed(() => {
     const cur = page.value + 1;
@@ -558,18 +579,38 @@
     if (show) chosenQuery.value = '';
   }
 
+  /** 能否改这个账号的角色组：只能改比自己级别低的账号（与后端 canAssignRolesTo 一致） */
+  function canEditRoles(u: UserRow) {
+    return isManager.value && !isSelf(u) && roleLevelOf(u) < myLevel.value;
+  }
+
+  /** 这个角色码能否由我授出：授予后级别不得超过我自己（MANAGER 最多提到 MANAGER） */
+  function canGrantCode(code: string) {
+    return levelOfRoles([code]) <= myLevel.value;
+  }
+
   function toggleRoleCode(u: UserRow, code: string) {
     const cur = selectedRoles.value[u.userId] || [];
+    // 摘掉已挂的角色总是允许；新加的角色不得超过自己级别
+    if (!cur.includes(code) && !canGrantCode(code)) {
+      alertDialog('用户权限不足', `你无法授出比自己级别更高的角色：${code}`);
+      return;
+    }
     const next = cur.includes(code) ? cur.filter((c) => c !== code) : [...cur, code];
     selectedRoles.value = { ...selectedRoles.value, [u.userId]: next };
   }
 
   async function saveRoles(u: UserRow) {
-    if (!isAdmin.value) {
-      alertDialog('用户权限不足', '用户不是ADMIN, 不允许执行该操作');
+    if (!canEditRoles(u)) {
+      alertDialog('用户权限不足', '只能修改比自己级别低的账号的角色组');
       return;
     }
     const codes = selectedRoles.value[u.userId] || [];
+    const tooHigh = codes.filter((c) => !canGrantCode(c));
+    if (tooHigh.length) {
+      alertDialog('用户权限不足', `无法授出比自己级别更高的角色：${tooHigh.join(', ')}`);
+      return;
+    }
     try {
       const res = await updateUserRoles(u.userId, codes);
       if (!codes.length) {
@@ -592,17 +633,30 @@
   }
 
   function canToggle(u: UserRow) {
-    return !isSelf(u) && isAdmin.value;
+    // 与后端 AceAuthz.canToggleAccount 对齐：不能动自己，
+    // 停用（削权）只能动比自己低级的账号，启用方向同级及以下都能开
+    if (isSelf(u) || !isManager.value) return false;
+    const lvl = roleLevelOf(u);
+    return u.enabled ? lvl < myLevel.value : lvl <= myLevel.value;
+  }
+
+  function roleLevelOf(u: UserRow) {
+    return levelOfRoles(String(u.roleGroup || '').split(','));
+  }
+
+  /** 过期时间只有 ADMIN 能改（后端 /rest/users/page/expire 也是 ADMIN） */
+  function canEditExpire(u: UserRow) {
+    return isAdmin.value;
   }
 
   function canDelete(u: UserRow) {
     const me = currentUser.value;
-    return !!me.userAccount && u.userAccount !== me.userAccount;
+    return !!me.userAccount && u.userAccount !== me.userAccount && isAdmin.value;
   }
 
   async function onToggleEnabled(u: UserRow) {
-    if (!isAdmin.value) {
-      alertDialog('用户权限不足', '用户不是ADMIN, 没有权限更改用户状态');
+    if (!isManager.value) {
+      alertDialog('用户权限不足', '只有 MANAGER 及以上可以启用/停用账号');
       return;
     }
     try {
@@ -1299,6 +1353,17 @@
       width: 100%;
     }
 
+    /* 无权改这个账号的角色组时：整块灰掉，鼠标提示不可编辑 */
+    .chosen.chosen-readonly .chosen-choices {
+      background: #f5f5f5;
+      border-color: #ddd;
+      cursor: not-allowed;
+    }
+
+    .chosen.chosen-readonly .search-choice-close {
+      display: none;
+    }
+
     .chosen-choices {
       display: flex;
       flex-wrap: wrap;
@@ -1581,6 +1646,17 @@
 
       &.result-selected {
         color: #ccc;
+      }
+
+      /* 级别不够授出这个角色：灰掉且不响应 hover */
+      &.result-disabled {
+        color: #bbb;
+        cursor: not-allowed;
+
+        &:hover {
+          background: #fff;
+          color: #bbb;
+        }
       }
     }
 
