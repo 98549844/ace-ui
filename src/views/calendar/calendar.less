@@ -154,6 +154,80 @@
             font-size: 12px;
             line-height: 16px;
         }
+
+        /* Season 走页面滚动（不要内部滚动条）：把 FC 自带的滚动容器放开，
+           否则 sticky 会参照这个"永远不滚的滚动祖先"，星期行照样会滚出去。
+           注意 FC 把视图根同时挂成 .fc-view 和 .fc-multimonth（season 就是 .fc-season-view 自身），
+           所以"自身"和"后代"两种写法都要覆盖。 */
+        &.fc-multimonth,
+        .fc-multimonth,
+        .fc-scroller {
+            overflow: visible !important;
+        }
+
+        /* 每月自带的星期行隐藏，由顶部常驻的 .ace-season-weekbar 代替：
+           每月的 header 只在自己那一小段里 sticky，两个月交界处会出现"没有星期行"的空档，
+           而三个月的列宽完全一致，所以用一条常驻表头就够了。 */
+        .fc-multimonth-header-table {
+            display: none;
+        }
+
+        /* 滚动时固定星期行（Sun..Sat）的实底：header 里只剩月标题，滚动时不透出下面日期。
+           同时关掉 FC 自带的 sticky —— 顶部表头交给下面的 .ace-season-weekbar 常驻。 */
+        .fc-multimonth-header {
+            position: relative !important;
+            background: #fff;
+            box-shadow: 0 1px 0 rgb(0 0 0 / 8%);
+        }
+
+        /* 跨月拖选的高亮：FC 原生 select 在 multiMonth 里跨不了月，这里用自定义类 */
+        .fc-daygrid-day.ace-season-selected {
+            background: darkgray;
+        }
+    }
+}
+
+/* Season 用页面滚动：FC 的 .fc-view-harness 也是 overflow:auto 的滚动祖先，
+   进 Season 时由 JS 打上这个类放开它，离开时移除（只影响 season） */
+.fc-view-harness.ace-season-harness {
+    overflow: visible !important;
+}
+
+/* Season 顶部常驻星期条（由 JS 注入到 .fc-multimonth 之前）：
+   三个月列宽完全一致，所以一条 7 等分的表头就能和下面每一天对齐。
+
+   这里刻意不用 position: sticky —— naive 的 .n-layout 自带 overflow: hidden，
+   它把 sticky 的参照滚动容器锁成一个「自己永远不滚」的元素，星期行照样滚出去（实测）。
+   改成普通流内元素 + JS 每帧算 translate3d：耳朵贴在 header / tabs 下沿，绝不随页面滚走。 */
+.ace-season-weekbar {
+    position: relative;
+    z-index: 6;
+    will-change: transform;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    box-sizing: border-box;
+    height: 27px;
+    line-height: 27px;
+    border: 1px solid #ddd;
+    border-bottom: none;
+    background: #fff;
+    box-shadow: 0 1px 0 rgb(0 0 0 / 8%);
+
+    span {
+        text-align: center;
+        font-size: 13px;
+        font-weight: 700;
+        color: #333;
+    }
+}
+
+body.ace-dark .ace-season-weekbar {
+    border-color: var(--ace-border);
+    background: var(--ace-surface);
+    box-shadow: 0 1px 0 var(--ace-border);
+
+    span {
+        color: var(--ace-text);
     }
 }
 
@@ -465,6 +539,12 @@ body.ace-dark .ace-calendar {
 
         .fc-season-view .fc-multimonth-title {
             color: #ff7b7b;
+        }
+
+        /* Season 固定星期行的实底（暗色下不能用白色，否则滚到一半会闪白） */
+        .fc-season-view .fc-multimonth-header {
+            background: var(--ace-surface);
+            box-shadow: 0 1px 0 var(--ace-border);
         }
     }
 }

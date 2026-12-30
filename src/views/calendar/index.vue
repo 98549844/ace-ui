@@ -220,8 +220,11 @@
   let loadedKey = '';
   // 请求序号：快速翻月时丢弃过期响应，避免旧月份的数据盖掉新月份
   let loadSeq = 0;
-  // Season 视图需要整三个月完整展示（不给内部滚动条），用 contentHeight 动态切换
+  // Season 视图需要整三个月滚动展示：给 contentHeight 一个固定数值，让 .fc-multimonth 自己滚，
+  // 这样 FC 自带的 .fc-multimonth-header{position:sticky} 才会生效（星期行固定并跟当月日期对齐）
   let seasonAutoHeight = false;
+  // Season 下关掉 FC 原生 select，改用下面的自定义跨月拖选
+  let nativeSelectable = true;
 
   function monthKey(year: number, month: number): string {
     return `${year}-${String(month).padStart(2, '0')}`;
@@ -329,8 +332,6 @@
   function scrollSeasonToToday() {
     const el = calendarApi?.el;
     if (!el) return;
-    const scroller = (el.querySelector('.fc-multimonth') || el.querySelector('.fc-scroller')) as HTMLElement | null;
-    if (!scroller) return;
     const view = calendarApi?.view;
     if (!view) return;
     // 今天不在当前三个月范围内就不滚（用户翻到别的季节时保持原位置）
@@ -342,15 +343,215 @@
     const today = new Date();
     // multiMonth 竖排：锚点是「今天所在月份」整块，而不是某一天的格子
     const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
-    const monthEl = scroller.querySelector(`.fc-multimonth-month[data-date="${key}"]`) as HTMLElement | null;
+    const monthEl = el.querySelector(`.fc-multimonth-month[data-date="${key}"]`) as HTMLElement | null;
     if (!monthEl) return;
-    const scRect = scroller.getBoundingClientRect();
+
+    // Season 不再有内部滚动条（滚动交给页面），所以要找真正的可滚祖先：可能是 window，
+    // 也可能是 layout 的内容容器
+    const scroller = scrollParentOf(monthEl);
+    const scTop = scroller === null ? 0 : scroller.getBoundingClientRect().top;
     const mRect = monthEl.getBoundingClientRect();
-    // 今天这个月已经完整在视口里（比如 Season 是「上月~下月」，三个月本来就都看得到）就不动滚动条
-    if (mRect.top >= scRect.top && mRect.bottom <= scRect.bottom) return;
-    // offsetTop 的参照物是最近的定位祖先，不一定是滚动容器，用 rect 差值算更稳
-    const delta = mRect.top - scRect.top;
-    scroller.scrollTop = Math.max(0, scroller.scrollTop + delta - 8);
+    // 顶部留出 sticky 的月标题 + 星期行的高度
+    const guard = 96;
+    if (mRect.top >= scTop + guard - 4 && mRect.bottom <= window.innerHeight) return;
+    const delta = mRect.top - scTop - guard;
+    if (Math.abs(delta) < 4) return;
+    if (scroller === null) {
+      window.scrollBy(0, delta);
+    } else {
+      scroller.scrollTop += delta;
+    }
+  }
+
+  /** 找最近的可滚祖先；页面级滚动时返回 null（表示用 window） */
+  function scrollParentOf(node: HTMLElement): HTMLElement | null {
+    let p: HTMLElement | null = node.parentElement;
+    while (p && p !== document.body) {
+      const style = getComputedStyle(p);
+      if (/(auto|scroll)/.test(style.overflowY) && p.scrollHeight > p.clientHeight + 1) return p;
+      p = p.parentElement;
+    }
+    return null;
+  }
+
+  /* ---------------- Season 视图：固定高度的滚动区 + 跨月拖选 ----------------
+     FC 的 multiMonth 每个月是一张独立表格，原生 select 跨不过月边界，
+     所以 Season 下关掉原生 select，自己按 .fc-daygrid-day[data-date] 收集区间。 */
+
+  function isSeasonView(): boolean {
+    const view = calendarApi?.view as { type?: string; viewSpec?: { type?: string } } | undefined;
+    if (!view) return false;
+    return view.type === 'multiMonth' || view.type === 'season' || view.viewSpec?.type === 'multiMonth';
+  }
+
+  /**
+   * FC 的 .fc-view-harness 也是 overflow:auto 的滚动祖先（contentHeight 用它做内部滚动），
+   * Season 要让滚动交给页面、把 sticky 挂到外层，就得把它一起放开；离开 Season 再收回。
+   * 同时在 multimonth 前插一条常驻的星期表头（三个月的列宽一致，一条就够，
+   * 避免每个月自己的表头只在自己那段里粘住、两月交界处出现空档）。
+   */
+  const WEEK_LABELS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  let seasonWeekBar: HTMLElement | null = null;
+
+  function syncSeasonHarness() {
+    const root = calendarApi?.el;
+    if (!root) return;
+    const isSeason = isSeasonView();
+    const harness = root.querySelector('.fc-view-harness') as HTMLElement | null;
+    harness?.classList.toggle('ace-season-harness', isSeason);
+    // 双保险：FC 重绘后可能把 class 冲掉，这里直接写 inline，离开 season 再清掉。
+    // 只要 harness / 视图根任一层还是 overflow:auto，translate 出来的星期条就会被裁掉。
+    if (harness) harness.style.overflow = isSeason ? 'visible' : '';
+    const viewRoot = root.querySelector('.fc-season-view') as HTMLElement | null;
+    if (viewRoot) viewRoot.style.overflow = isSeason ? 'visible' : '';
+
+    if (!isSeason) {
+      seasonWeekBar?.remove();
+      weekBarDy = 0;
+      return;
+    }
+    const multi = root.querySelector('.fc-multimonth') as HTMLElement | null;
+    if (!multi) return;
+    if (!seasonWeekBar) {
+      seasonWeekBar = document.createElement('div');
+      seasonWeekBar.className = 'ace-season-weekbar';
+      WEEK_LABELS.forEach((label) => {
+        const cell = document.createElement('span');
+        cell.textContent = label;
+        seasonWeekBar?.appendChild(cell);
+      });
+    }
+    if (multi.previousElementSibling !== seasonWeekBar) {
+      multi.parentElement?.insertBefore(seasonWeekBar, multi);
+      weekBarDy = 0;
+      seasonWeekBar.style.transform = '';
+      seasonWeekBar.style.visibility = '';
+    }
+    scheduleWeekBarUpdate();
+  }
+
+  /* ---------------- Season 顶部星期条：JS 强制定位 ----------------
+     naive 的 .n-layout 是 overflow: hidden，会把 position: sticky 的参照滚动容器锁成
+     「自己永远不滚」的那个元素（实测：自造假容器里 sticky 正常、真实 layout 里滚走）。
+     所以不用 sticky，改成每帧算一次 translate3d：只要自然位置越过了 header / tabs 下沿，
+     就把它顶上（dy）贴住那条线，并限制不越过三个月表格的底部。 */
+
+  /** 顶部被固定头部（PageHeader / TabsView）遮住的高度，星期条要贴在这条线下面 */
+  function fixedTopOffset(): number {
+    let bottom = 0;
+    ['.n-layout-header', '.tabs-view'].forEach((sel) => {
+      const el = document.querySelector(sel) as HTMLElement | null;
+      if (!el) return;
+      const pos = getComputedStyle(el).position;
+      if (pos !== 'fixed' && pos !== 'absolute' && pos !== 'sticky') return;
+      const rect = el.getBoundingClientRect();
+      if (rect.bottom > bottom && rect.top < window.innerHeight) bottom = rect.bottom;
+    });
+    return bottom;
+  }
+
+  let weekBarDy = 0;
+  let weekBarFrame = 0;
+
+  function updateSeasonWeekBar() {
+    const bar = seasonWeekBar;
+    if (!bar || !bar.isConnected) return;
+    const barHeight = bar.offsetHeight;
+    // 自身带 transform 时 getBoundingClientRect 会偏移，先还原成「未位移时」的位置
+    const naturalTop = bar.getBoundingClientRect().top - weekBarDy;
+    const anchor = fixedTopOffset();
+    const multi = bar.nextElementSibling as HTMLElement | null;
+    // 三个月表格已经滚到 anchor 之上（内容都看不到了）就藏起来，
+    // 但绝不能用「往上推」的方式收尾 —— 那样表头会退到 tabs 底下被遮住，看起来就是"星期消失了"。
+    if (multi && multi.getBoundingClientRect().bottom - barHeight <= anchor) {
+      weekBarDy = 0;
+      bar.style.transform = '';
+      bar.style.visibility = 'hidden';
+      return;
+    }
+    const dy = naturalTop < anchor ? anchor - naturalTop : 0;
+    weekBarDy = dy;
+    bar.style.visibility = '';
+    bar.style.transform = dy ? `translate3d(0, ${dy}px, 0)` : '';
+  }
+
+  function scheduleWeekBarUpdate() {
+    if (weekBarFrame) return;
+    weekBarFrame = window.requestAnimationFrame(() => {
+      weekBarFrame = 0;
+      updateSeasonWeekBar();
+    });
+  }
+
+  /** 鼠标位置落在哪一天（YYYY-MM-DD），跨月时元素不同但 data-date 连续 */
+  function dayDateAt(x: number, y: number): string {
+    const el = document.elementFromPoint(x, y) as HTMLElement | null;
+    const cell = el?.closest?.('.fc-daygrid-day') as HTMLElement | null;
+    return cell?.getAttribute('data-date') || '';
+  }
+
+  function paintSeasonSelection(from: string, to: string) {
+    const root = calendarApi?.el;
+    if (!root) return;
+    const lo = from <= to ? from : to;
+    const hi = from <= to ? to : from;
+    root.querySelectorAll<HTMLElement>('.fc-daygrid-day[data-date]').forEach((cell) => {
+      const day = cell.getAttribute('data-date') || '';
+      cell.classList.toggle('ace-season-selected', !!day && day >= lo && day <= hi);
+    });
+  }
+
+  function clearSeasonSelection() {
+    calendarApi?.el
+      ?.querySelectorAll('.fc-daygrid-day.ace-season-selected')
+      .forEach((cell) => cell.classList.remove('ace-season-selected'));
+  }
+
+  /** FC 的 select 给的是开区间结束日，这里保持一致（endStr = 最后一天 + 1） */
+  function nextDay(ymd: string): string {
+    const [y, m, d] = ymd.split('-').map(Number);
+    const dt = new Date(y, m - 1, d + 1);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+  }
+
+  let selDragging = false;
+  let selAnchor = '';
+  let selHover = '';
+
+  function onSeasonPointerDown(e: PointerEvent) {
+    if (e.button !== 0 || !isSeasonView()) return;
+    const target = e.target as HTMLElement | null;
+    if (!target) return;
+    // 事件条 / “+n 更多” 的点选仍交给 FC
+    if (target.closest('.fc-event') || target.closest('.fc-daygrid-more-link')) return;
+    const day = (target.closest('.fc-daygrid-day') as HTMLElement | null)?.getAttribute('data-date') || '';
+    if (!day) return;
+    // 阻止原生文本选择，否则拖动时会选中一片日期数字
+    e.preventDefault();
+    selDragging = true;
+    selAnchor = day;
+    selHover = day;
+    paintSeasonSelection(day, day);
+  }
+
+  function onSeasonPointerMove(e: PointerEvent) {
+    if (!selDragging) return;
+    const day = dayDateAt(e.clientX, e.clientY);
+    if (!day || day === selHover) return;
+    selHover = day;
+    paintSeasonSelection(selAnchor, day);
+  }
+
+  function onSeasonPointerUp(e: PointerEvent) {
+    if (!selDragging) return;
+    selDragging = false;
+    const day = dayDateAt(e.clientX, e.clientY) || selHover || selAnchor;
+    const from = selAnchor;
+    clearSeasonSelection();
+    if (!from || !day) return;
+    const startStr = from <= day ? from : day;
+    const endStr = nextDay(from <= day ? day : from);
+    openCreate({ startStr, endStr });
   }
 
   function onMonthPick(value: string | null) {
@@ -525,6 +726,10 @@
           duration: { months: SEASON_MONTHS },
           // 3 栏并排时每月只有 244px，事件标题全变「+n 更多」，所以竖排
           multiMonthMaxColumns: 1,
+          // Season 每个月只显示本月日期：前后月拿来占位的格子留空（否则 11 月尾会冒出 12/1~12/5，
+          // 同一日期在两本月表里各出现一次，跨月拖选会重复命中、也不好看）。
+          // 只影响 season，month/week/day 保持原样。
+          showNonCurrentDates: false,
           // multiMonth 的每月高度 = 月宽 / aspectRatio（跟 clientHeight 无关），
           // 默认比例下每个月被拉成 600px；调到 3 让每个月约 240px，三个月能一屏看完（略超出时会出现滚动条）
           aspectRatio: 3,
@@ -546,10 +751,19 @@
         // 自定义视图 type 用的是视图名 'season'，不是底层 'multiMonth'，两种都要认
         const viewSpecType = (arg.view as any).viewSpec?.type;
         const isSeason = arg.view.type === 'multiMonth' || arg.view.type === 'season' || viewSpecType === 'multiMonth';
-        // Season 下放开内容高度，让三个月整体撑开、不出现内部滚动条；离开 Season 恢复 700
+        // Season 用 auto，三个月整体撑开、由页面滚动（.fc-multimonth 的 overflow 在 less 里放成 visible，
+        // 这样星期行的 sticky 才能挂到外层真正的滚动容器上）；离开 Season 恢复 700
         if (isSeason !== seasonAutoHeight) {
           seasonAutoHeight = isSeason;
           calendarApi?.setOption('contentHeight', isSeason ? 'auto' : 700);
+        }
+        // Season 用自定义跨月拖选（多张月表格，原生 select 跨不过月），其余视图保留原生 select。
+        // 放在 setTimeout 里执行：datesSet 回调期间直接 setOption 会被渲染事务吞掉，切回 month 时
+        // 原生 selectable 就恢复不了。
+        const wantNativeSelect = !isSeason;
+        if (wantNativeSelect !== nativeSelectable) {
+          nativeSelectable = wantNativeSelect;
+          setTimeout(() => calendarApi?.setOption('selectable', wantNativeSelect), 0);
         }
         // Season 的第一个月是「上月」，月份选择器要显示中间那个月（今天所在月），不能显示成上月一号
         const cursor = isSeason ? new Date(year, month + 1 - 1, 1) : arg.view.currentStart;
@@ -557,8 +771,12 @@
         if (isSeason) {
           loadSeason(year, month);
           // 进入/翻页后把滚动条落在「今天」所在月份（今天不在范围内时函数内部会跳过）
-          setTimeout(scrollSeasonToToday, 0);
+          setTimeout(() => {
+            syncSeasonHarness();
+            scrollSeasonToToday();
+          }, 0);
         } else {
+          syncSeasonHarness();
           loadMonth(year, month);
         }
         syncSeasonButtonTitle();
@@ -566,11 +784,28 @@
     });
     calendarApi.render();
 
+    // Season 的跨月拖选（pointer 事件挂在画布上，move/up 挂 document 以免拖出画布丢尾）
+    calendarEl.value.addEventListener('pointerdown', onSeasonPointerDown, true);
+    document.addEventListener('pointermove', onSeasonPointerMove);
+    document.addEventListener('pointerup', onSeasonPointerUp);
+    document.addEventListener('pointercancel', onSeasonPointerUp);
+
+    // Season 顶部星期条靠 JS 定位，任何滚动（window / 容器 / capture）和缩放都要重算
+    document.addEventListener('scroll', scheduleWeekBarUpdate, { capture: true, passive: true });
+    window.addEventListener('resize', scheduleWeekBarUpdate);
+
     // 首屏事件不依赖 datesSet，主动拉一次（同时生成未来 3 天提醒）
     loadInitialWindow();
   });
 
   onBeforeUnmount(() => {
+    calendarEl.value?.removeEventListener('pointerdown', onSeasonPointerDown, true);
+    document.removeEventListener('pointermove', onSeasonPointerMove);
+    document.removeEventListener('pointerup', onSeasonPointerUp);
+    document.removeEventListener('pointercancel', onSeasonPointerUp);
+    document.removeEventListener('scroll', scheduleWeekBarUpdate, { capture: true } as EventListenerOptions);
+    window.removeEventListener('resize', scheduleWeekBarUpdate);
+    if (weekBarFrame) window.cancelAnimationFrame(weekBarFrame);
     calendarApi?.destroy();
   });
 </script>
