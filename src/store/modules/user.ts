@@ -53,11 +53,16 @@ export const useUserStore = defineStore({
       return this.roles;
     },
     /**
-     * 侧边栏不可见的菜单 key（menu 表 visible=hidden，含容器组的 route name）。
-     * 登录载荷里带过来的，页面刷新后从 localStorage 里的 info 也能读到。
+     * 当前账号可见的菜单 key（route name），后端算好直接下发。
+     * 规则：role_menu 并集 ∪ audience=public ∩ 整站总闸(visible=show) ∩ 父链上卷；SYSTEM 隐式全通。
+     * 页面刷新即重新计算（守卫每次刷新都会拉 getInfo），不需要重新登录。
      */
-    getHiddenMenus(): string[] {
-      return this.info?.hiddenMenus || [];
+    getVisibleMenus(): string[] {
+      return this.info?.menus || [];
+    },
+    /** 菜单表里已有的全部 key；未出现在这里的路由视为「还没播种过的新页面」，前端先放出来 */
+    getMenuKeys(): string[] {
+      return this.info?.menuKeys || [];
     },
     getUserInfo(): UserInfoType {
       return this.info;

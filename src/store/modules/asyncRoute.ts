@@ -111,22 +111,18 @@ export const useAsyncRouteStore = defineStore({
     },
     async generateRoutes(data) {
       let accessedRouters;
-      const permissionsList = data.permissions ?? [];
-      // 可见性的第二道闸：menu 表里 visible=hidden 的 key。
-      // permissions 只能删「声明了 permission 的页面」，AI / NextDoc 这类不声明权限的菜单、
-      // 以及 dashboard 这种纯容器组只能靠这份名单剔除，按 route name 反查菜单 key。
-      const hiddenMenus = new Set<string>(data.hiddenMenus ?? []);
+      // 侧边栏可见性只有一个闸门：后端算好的 menus（可见的 route name 集合）。
+      // 计算规则在后端 MenuVisibilityService：role_menu 并集 ∪ audience=public，再被整站总闸(visible)与父链上卷裁剪，
+      // SYSTEM 隐式全通。前端不再拿 meta.permissions 做过滤 —— 那是写死在 Java 里的级别分档，改不了单个菜单。
+      const visibleMenus = new Set<string>(data.menus ?? []);
+      const knownMenus = new Set<string>(data.menuKeys ?? []);
       const { routeKey } = analyzeMenus(asyncRoutes as any[]);
-      const hiddenRoute = (route) => {
-        const key = route?.name ? routeKey.get(route.name) : undefined;
-        return !!key && hiddenMenus.has(key);
-      };
       const routeFilter = (route) => {
-        if (hiddenRoute(route)) return false;
-        const { meta } = route;
-        const { permissions } = meta || {};
-        if (!permissions) return true;
-        return permissionsList.some((item) => permissions.includes(item.value));
+        const key = route?.name ? routeKey.get(route.name) : undefined;
+        if (!key) return true;
+        // 菜单表里还没有这条路由（新页面尚未播种）：先放出来，等下次进菜单页同步后再按授权控制
+        if (!knownMenus.has(key)) return true;
+        return visibleMenus.has(key);
       };
       const { permissionMode } = useProjectSetting();
       if (unref(permissionMode) === 'BACK') {

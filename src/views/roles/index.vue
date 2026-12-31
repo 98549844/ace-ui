@@ -35,7 +35,7 @@
       />
     </n-card>
 
-    <!-- 权限编辑：改 Role Description / Role code + 6 个 action 的开关（开关即时保存） -->
+    <!-- 权限编辑：改 Role Description / Role code + 6 个 action 的开关（开关只改本地草稿，点 Submit 才一次提交） -->
     <n-modal
       v-model:show="permShow"
       preset="card"
@@ -85,7 +85,7 @@
 
       <template #footer>
         <div class="ace-roles__modal-actions">
-          <n-button @click="permShow = false">Close</n-button>
+          <n-button :disabled="savingEdit" @click="permShow = false">Close</n-button>
           <n-button type="primary" :disabled="!canSubmitEdit" :loading="savingEdit" @click="submitEdit">
             Submit
           </n-button>
@@ -176,6 +176,7 @@
     clearRolePermissions,
     createRole,
     getRoleList,
+    getRolePermissions,
     toggleRolePermission,
     updateRole,
   } from '@/api/roles';
@@ -332,7 +333,14 @@
 
   const permShow = ref(false);
   const currentRole = ref<RoleRow | null>(null);
-  const toggling = ref<string | null>(null);
+
+  /**
+   * 6 个 action 的编辑态（本地草稿）：拨开关只改这里，不发请求。
+   * 点 Submit 时与基线比对，只对真正变化的 action 调一次后端 toggle，
+   * 避免旧实现「每拨一次就即时保存一次」造成多次写库和误操作无法撤回。
+   */
+  const permDraft = ref<Record<string, boolean>>({});
+  const permBaseline = ref<Record<string, boolean>>({});
 
   const editForm = reactive<{ roleCode: string; roleName: string; level: number | null }>({
     roleCode: '',
@@ -381,15 +389,18 @@
     const name = editForm.roleName.trim();
     if (!code || !name) return false;
     if (code !== editBaseline.roleCode || name !== editBaseline.roleName) return true;
-    return canEditLevel.value && editForm.level !== editBaseline.level;
+    if (canEditLevel.value && editForm.level !== editBaseline.level) return true;
+    return permDirty.value;
   });
 
-  function isGranted(action: string) {
-    return !!currentRole.value?.permissions?.some((p) => p.action === action);
-  }
+  /** 草稿里被拨过的 action（与基线不一致）；Submit 时只提交这些 */
+  const permDirtyActions = computed(() =>
+    actionRows.map((r) => r.action).filter((a) => !!permDraft.value[a] !== !!permBaseline.value[a])
+  );
+  const permDirty = computed(() => permDirtyActions.value.length > 0);
 
-  /** 由 currentRole 派生：权限增删后表格自动重算，开关状态跟着刷新 */
-  const permRows = computed(() => actionRows.map((r) => ({ ...r, granted: isGranted(r.action) })));
+  /** 由草稿派生：拨开关只改本地，表格跟着重算 */
+  const permRows = computed(() => actionRows.map((r) => ({ ...r, granted: !!permDraft.value[r.action] })));
 
   const permColumns = computed<DataTableColumns<{ action: string; code: string; granted: boolean }>>(() => [
     { title: 'Action', key: 'action', width: 160 },
@@ -408,8 +419,10 @@
             h(NSwitch, {
               size: 'small',
               value: row.granted,
-              loading: toggling.value === row.action,
-              onUpdateValue: () => onToggle(row.action),
+              disabled: savingEdit.value,
+              onUpdateValue: (v: boolean) => {
+                permDraft.value = { ...permDraft.value, [row.action]: v };
+              },
             }),
             h(NText, { type: row.granted ? 'success' : undefined, depth: row.granted ? 1 : 3 }, {
               default: () => (row.granted ? 'YES' : 'NO'),
@@ -419,6 +432,13 @@
     },
   ]);
 
+  /** 把某个角色的权限明细写进草稿与基线；打开弹窗、或提交失败后回滚都用它 */
+  function seedPermDraft(perms: RoleRow['permissions']) {
+    const granted = new Set((perms || []).map((p) => p.action));
+    permDraft.value = Object.fromEntries(actionRows.map((r) => [r.action, granted.has(r.action)]));
+    permBaseline.value = { ...permDraft.value };
+  }
+
   function openPermissions(role: RoleRow) {
     currentRole.value = role;
     editForm.roleCode = role.roleCode;
@@ -427,6 +447,7 @@
     editBaseline.roleName = role.roleName;
     editForm.level = role.level ?? null;
     editBaseline.level = role.level ?? null;
+    seedPermDraft(role.permissions);
     permShow.value = true;
   }
 
@@ -435,51 +456,57 @@
     if (!role || !canSubmitEdit.value) return;
     const roleCode = editForm.roleCode.trim();
     const roleName = editForm.roleName.trim();
+    const changedActions = [...permDirtyActions.value];
+    const metaChanged =
+      roleCode !== editBaseline.roleCode ||
+      roleName !== editBaseline.roleName ||
+      (canEditLevel.value && editForm.level !== editBaseline.level);
     savingEdit.value = true;
     try {
-      // level 只在允许编辑且真的改过时才带上，避免触发后端护栏报错
-      const sendLevel =
-        canEditLevel.value && editForm.level !== editBaseline.level && editForm.level != null
-          ? editForm.level
-          : undefined;
-      const saved = await updateRole(role.roleId, { roleCode, roleName, level: sendLevel });
-      const newCode = saved?.roleCode || roleCode;
-      const newName = saved?.roleName || roleName;
-      role.roleCode = newCode;
-      role.roleName = newName;
-      role.level = saved?.level ?? role.level;
-      editBaseline.roleCode = newCode;
-      editBaseline.roleName = newName;
-      editBaseline.level = role.level ?? null;
-      editForm.level = role.level ?? null;
+      let newCode = roleCode;
+      if (metaChanged) {
+        // level 只在允许编辑且真的改过时才带上，避免触发后端护栏报错
+        const sendLevel =
+          canEditLevel.value && editForm.level !== editBaseline.level && editForm.level != null
+            ? editForm.level
+            : undefined;
+        const saved = await updateRole(role.roleId, { roleCode, roleName, level: sendLevel });
+        newCode = saved?.roleCode || roleCode;
+        const newName = saved?.roleName || roleName;
+        role.roleCode = newCode;
+        role.roleName = newName;
+        role.level = saved?.level ?? role.level;
+        editBaseline.roleCode = newCode;
+        editBaseline.roleName = newName;
+        editBaseline.level = role.level ?? null;
+        editForm.level = role.level ?? null;
+      }
+      // 权限：只对变化的 action 各调一次后端 toggle（服务端是翻转语义），失败的立刻报出来并保留弹窗
+      for (const action of changedActions) {
+        try {
+          await toggleRolePermission(role.roleId, action);
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : 'toggle failed';
+          alertDialog('错误', `${action} ${permDraft.value[action] ? 'enable' : 'disable'} failed: ${msg}`);
+          // 前面的 action 可能已经落库：拉一次最新权限把草稿/基线对齐，避免再次 Submit 时重复翻转
+          const fresh = await getRolePermissions(role.roleId).catch(() => null);
+          if (fresh) {
+            role.permissions = fresh.permissions || [];
+            seedPermDraft(role.permissions);
+          }
+          return;
+        }
+      }
       permShow.value = false;
-      alertDialog('Success', `Role ${newCode} updated successfully`);
+      const what = [metaChanged ? `Role ${newCode}` : '', changedActions.length ? 'permission' : '']
+        .filter(Boolean)
+        .join(' and ');
+      alertDialog('Success', `${what || 'Role'} updated successfully`);
       await loadList();
     } catch (e) {
       alertDialog('错误', e instanceof Error ? e.message : 'update role failed');
     } finally {
       savingEdit.value = false;
-    }
-  }
-
-  async function onToggle(action: string) {
-    const role = currentRole.value;
-    if (!role || toggling.value) return;
-    toggling.value = action;
-    try {
-      const res = await toggleRolePermission(role.roleId, action);
-      const list = role.permissions || [];
-      if (res?.result) {
-        if (!list.some((p) => p.action === action)) {
-          list.push({ permissionsId: 0, permissionCode: res.pCode || '', action, enabled: true });
-        }
-      } else {
-        role.permissions = list.filter((p) => p.action !== action);
-      }
-    } catch (e) {
-      alertDialog('错误', e instanceof Error ? e.message : 'update permission failed');
-    } finally {
-      toggling.value = null;
     }
   }
 

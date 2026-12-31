@@ -36,9 +36,15 @@ export interface CurrentUser {
   avatar: string;
   desc?: string;
   roles: string[];
+  /** 过渡期遗留：框架 demo 组件在读，与侧边栏可见性无关 */
   permissions: PermissionItem[];
-  /** menu 表里 visible=hidden 的菜单 key，前端据此把菜单和容器组从侧边栏剔除 */
-  hiddenMenus?: string[];
+  /**
+   * 侧边栏可见性的唯一依据：后端按 role_menu + audience(public) + 整站总闸算好的菜单 key（route name）。
+   * 计算规则见后端 MenuVisibilityService。
+   */
+  menus?: string[];
+  /** 菜单表里已有的全部 key：用来区分「还没播种过的新页面」与「被收权的页面」 */
+  menuKeys?: string[];
   /** 仅登录接口返回，currentUserInfo 不带 */
   token?: string;
   preUri?: string;
